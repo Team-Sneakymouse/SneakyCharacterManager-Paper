@@ -81,7 +81,7 @@ fun org.gradle.api.artifacts.dsl.RepositoryHandler.sneakyrpReleases() {
 }
 
 /** Keep compileOnly and runServer pluginJars on the same published SneakyUtils / SneakyItems. */
-val sneakyUtilsVersion = "2026.11.10-7e1262ebd376"
+val sneakyUtilsVersion = "2026.11.27-6261e1428f78"
 extra["sneakyUtilsVersion"] = sneakyUtilsVersion
 val sneakyItemsVersion = "2026.11.14-ab23dacd2d06"
 extra["sneakyItemsVersion"] = sneakyItemsVersion
