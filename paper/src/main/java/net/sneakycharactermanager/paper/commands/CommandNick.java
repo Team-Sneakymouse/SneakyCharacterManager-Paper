@@ -24,6 +24,8 @@ import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.handlers.character.CharacterUpdates;
 import com.sneakyutils.util.TextUtility;
+import com.sneakyutils.util.PlayerUtil;
+import com.sneakyutils.signals.ChronicleEvent;
 
 public class CommandNick extends CommandBase {
     private static final String CANCELLED = "The name change was cancelled. Please choose another name or contact staff.";
@@ -109,7 +111,24 @@ public class CommandNick extends CommandBase {
         SneakyCharacterManager.getInstance().nametagManager.nicknamePlayer(player, character.getDisplayName());
         CharacterUpdates.send(player, character.getKey(), CharacterUpdates.NAME, nickname);
         player.sendMessage(TextUtility.INSTANCE.convertToComponent("&eName updated to: " + nickname));
+        reportRename(player, event);
         return null;
+    }
+
+    /** Chronicle type id (a contract for its readers: never rename); README "The admins' record". */
+    static final String RENAMED = "sneakycharactermanager.character_renamed";
+
+    /** The admins' record: the worn character got a new name. Setting the name it already has is not a rename. */
+    private static void reportRename(Player player, CharacterNickChangeEvent event) {
+        if (Objects.equals(event.getOldName(), event.getNewName()) || !ChronicleEvent.hasListeners()) return;
+        // So the recorder names the actor by the new name, not one SneakyUtils cached since the event above.
+        PlayerUtil.clearCachedChecks(player);
+        ChronicleEvent.of(RENAMED).actor(player)
+                .detail("character_id", event.getCharacterUUID())
+                .detail("character_owner", event.getCharacterKey().owner().toString())
+                .detail("old_name", event.getOldName())
+                .detail("new_name", event.getNewName())
+                .fire();
     }
 
     void handleSubmit(Player player, CharacterKey character, String raw) {

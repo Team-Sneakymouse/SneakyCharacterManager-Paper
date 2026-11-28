@@ -143,8 +143,8 @@ public final class CharacterSwap {
         // Last, once the swap is over: one CharacterLoadedEvent for each body that still wears what it got from the
         // exchange (its wear revision then). Listeners run inside this call (later, if it was made from one of them) and
         // may change either body again.
-        Character.queueLoaded(a, revisions[0], x.getKey(), false, true);
-        Character.queueLoaded(b, revisions[1], y.getKey(), false, true);
+        Character.queueLoaded(a, revisions[0], x, false, true);
+        Character.queueLoaded(b, revisions[1], y, false, true);
         Character.deliverLoaded();
         if (result == SwapResult.SWAPPED && !(wears(a, y) && wears(b, x))) result = SwapResult.INTERRUPTED;
         return result;

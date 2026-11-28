@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +54,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.sneakyutils.signals.ChronicleEvent;
 import com.sneakyutils.util.InventoryUtility;
 import com.sneakyutils.util.PlaceholderUtil;
 
@@ -81,6 +83,7 @@ import net.sneakycharactermanager.paper.handlers.skins.SkinStateManager;
 import net.sneakycharactermanager.paper.handlers.titles.TitleRegistry;
 import net.sneakycharactermanager.paper.listeners.ConnectionEventListeners;
 import net.sneakycharactermanager.paper.listeners.TeleportEvents;
+import net.sneakycharactermanager.paper.util.ChronicleRecorder;
 import net.sneakycharactermanager.paper.util.SkinUtil;
 
 /**
@@ -495,6 +498,38 @@ class SwapTest {
         assertEquals(second, loaded.get(1).getPreviousCharacterKey());
         assertTrue(loaded.stream().allMatch(e -> e.isSwap() && !e.isFirstLoad()));
         assertEquals(List.of("Driver:falsefalse", "Supporter:falsefalse"), seen, "the swap was over");
+    }
+
+    /** The admins' record: one character_switched per body, swap true, each before that body's CharacterLoadedEvent. */
+    @Test
+    void eachBodyOfASwapIsReportedAsASwitch() {
+        try (ChronicleRecorder chronicle = new ChronicleRecorder()) {
+            List<String> order = new ArrayList<>();
+            chronicle.onReport = report -> order.add("report:" + Bukkit.getPlayer(report.getActor().getAccount()).getName()
+                    + ":" + Character.get(Bukkit.getPlayer(report.getActor().getAccount())).getCharacterUUID());
+            listener = event -> {
+                chronicle.deliver(event);
+                if (event instanceof CharacterLoadedEvent loaded) order.add("loaded:" + loaded.getPlayer().getName());
+            };
+
+            assertEquals(SwapResult.SWAPPED, Puppets.swap(driver.player, supporter.player));
+
+            assertEquals(List.of("report:Driver:second", "loaded:Driver", "report:Supporter:main", "loaded:Supporter"), order,
+                    "each body already wears its new character when it is reported");
+            List<ChronicleEvent> reports = chronicle.of("sneakycharactermanager.character_switched");
+            assertEquals(2, reports.size());
+            assertEquals(driverId, reports.get(0).getActor().getAccount());
+            assertEquals(Map.of("character_id", "second", "character_owner", driverId.toString(),
+                    "character_name", "Second Self", "previous_character_id", "main",
+                    "previous_character_owner", driverId.toString(), "previous_character_name", "Main Hero",
+                    "swap", true, "first_load", false), reports.get(0).getDetails());
+            assertEquals(supporterId, reports.get(1).getActor().getAccount());
+            assertEquals("main", reports.get(1).getDetails().get("character_id"));
+            assertEquals("second", reports.get(1).getDetails().get("previous_character_id"));
+            assertEquals(true, reports.get(1).getDetails().get("swap"));
+            assertEquals(List.of(), reports.get(1).getTargets());
+            assertEquals(List.of(), reports.get(1).getThings());
+        }
     }
 
     @Test

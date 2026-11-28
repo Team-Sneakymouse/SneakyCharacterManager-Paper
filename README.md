@@ -386,6 +386,17 @@ The resolved hook covers every `applySkin` call: newly resolved/cached skins, ch
 
 Cancelling prevents all work inside `applySkin`: profile preparation (including texture removal), `setPlayerProfile`, vehicle removal and teleport. It does **not** roll back caller-side history, caches, messages or backend updates; use the initial request hook to veto the character-skin request itself. Cancellation of the resolved hook is a local application veto, not a storage transaction.
 
+## The admins' record
+
+SCM reports these moments to SneakyChronicle through SneakyUtils `ChronicleEvent` (needs SneakyUtils `2026.11.27-07ba26b73cd3` or newer on the server). The type ids are a contract: never rename them or change what their details mean.
+
+| Type | When | Actor | Details |
+| --- | --- | --- | --- |
+| `sneakycharactermanager.character_switched` | A body starts wearing a character other than the one it wore: the first load after a join (also after a release or `charenable`), `/char`, a staff load, a puppet, a release's return, and each body of `Puppets.swap`. Reported from `Character.deliverLoaded`, right before that change's `CharacterLoadedEvent`, so it precedes anything that event's listeners report. | The body. The recorder stores the character it wears, which is already the new one (SCM drops SneakyUtils' cached character id and name for the body first). | `character_id`, `character_owner` (account UUID; differs from the body for a puppet), `character_name`; `previous_character_id`, `previous_character_owner`, `previous_character_name` (left out when the body wore nothing); `swap`; `first_load` (the character had no gameplay file on this server, as `CharacterLoadedEvent.isFirstLoad()`). |
+| `sneakycharactermanager.character_renamed` | `/nick` (command or dialog) renamed the worn character and the `CharacterNickChangeEvent` was not cancelled. Reported from `CommandNick`, after the name is set. | The player. | `character_id`, `character_owner`, `old_name`, `new_name`. |
+
+Not reported: reloading the character the body already wears, a cancelled or refused load, a body that stops wearing anything (quit, release, `chardisable`: the recorder has its own quit record), a rename to the same name. Known limits: a change whose `CharacterLoadedEvent` is dropped because the body changed again first is not reported (the later change is, with the dropped one as its previous character). Character creation and deletion have no report: creation is a load like any other (`first_load` marks a character new to this server, not a new character), and deletion happens in the proxy or SneakyDB, with Paper only relaying a confirmation from two backends.
+
 ## Nameplates
 
 ### Who sees a plate

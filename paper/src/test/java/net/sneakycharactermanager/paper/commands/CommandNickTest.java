@@ -11,6 +11,8 @@ import net.sneakycharactermanager.paper.handlers.character.CharacterNickChangeEv
 import net.sneakycharactermanager.paper.handlers.nametags.NametagManager;
 import net.sneakycharactermanager.paper.util.ProxyMessagingUtil;
 import org.mockito.MockedStatic;
+import com.sneakyutils.signals.ChronicleEvent;
+import net.sneakycharactermanager.paper.util.ChronicleRecorder;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -116,6 +118,46 @@ class CommandNickTest {
             verify(f.player, never()).sendMessage(any(net.kyori.adventure.text.Component.class));
             assertNull(f.command.draft);
             f.verifyMutation("New name", false);
+        }
+    }
+
+    /** The admins' record: a rename that went through, with the old and new name. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"command", "dialog"})
+    void aRenameIsReported(String how) {
+        try (Fixture f = new Fixture(false); ChronicleRecorder chronicle = new ChronicleRecorder()) {
+            doAnswer(call -> { chronicle.deliver(call.getArgument(0)); return null; }).when(f.events).callEvent(any());
+            if (how.equals("command")) assertTrue(f.command.execute(f.player, "nick", new String[]{"New", "name"}));
+            else f.command.handleSubmit(f.player, f.key, "New name");
+
+            assertEquals(1, chronicle.reports.size());
+            ChronicleEvent report = chronicle.reports.get(0);
+            assertEquals("sneakycharactermanager.character_renamed", report.getType());
+            assertEquals(f.id, report.getActor().getAccount());
+            assertEquals(List.of(), report.getTargets());
+            assertEquals(List.of(), report.getThings());
+            assertNull(report.getPlace());
+            assertEquals(java.util.Map.of("character_id", "character-id", "character_owner", f.id.toString(),
+                    "old_name", "Old name", "new_name", "New name"), report.getDetails());
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"cancelled", "invalid", "unchanged"})
+    void aRenameThatDidNotHappenIsNotReported(String why) {
+        try (Fixture f = new Fixture(false); ChronicleRecorder chronicle = new ChronicleRecorder()) {
+            doAnswer(call -> {
+                if (why.equals("cancelled") && call.getArgument(0) instanceof CharacterNickChangeEvent e) e.setCancelled(true);
+                chronicle.deliver(call.getArgument(0));
+                return null;
+            }).when(f.events).callEvent(any());
+            f.command.handleSubmit(f.player, f.key, switch (why) {
+                case "invalid" -> "Bad!";
+                case "unchanged" -> "Old name";
+                default -> "New name";
+            });
+
+            assertEquals(List.of(), chronicle.reports);
         }
     }
 

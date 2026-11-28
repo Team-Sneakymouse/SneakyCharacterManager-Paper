@@ -40,6 +40,8 @@ import net.sneakycharactermanager.paper.consolecommands.ConsoleCommandCharDisabl
 import com.sneakyutils.util.TextUtility;
 import net.sneakycharactermanager.paper.util.ChatUtility;
 import com.sneakyutils.util.InventoryUtility;
+import com.sneakyutils.util.PlayerUtil;
+import com.sneakyutils.signals.ChronicleEvent;
 
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,6 +75,8 @@ public class Character {
 	/** {@link CharacterLoadedEvent}s waiting to be delivered, in order; see {@link #deliverLoaded}. Main thread only. */
 	private static final ArrayDeque<LoadedNotice> loadedQueue = new ArrayDeque<>();
 	private static boolean deliveringLoaded;
+	/** Chronicle type id (a contract for its readers: never rename); see {@link #reportSwitch}. */
+	static final String SWITCHED = "sneakycharactermanager.character_switched";
 
 	/** Owner + character ID: where this character's identity record and gameplay file live. */
 	private final CharacterKey key;
@@ -172,7 +176,7 @@ public class Character {
 	 * A finished {@link #applyToWearer}: the body's wear revision it set, what the body wore before, and whether the
 	 * character had no file yet.
 	 */
-	private record Applied(long revision, @Nullable CharacterKey previous, boolean firstLoad) {}
+	private record Applied(long revision, @Nullable Character previous, boolean firstLoad) {}
 
 	/** Returns null if a {@link LoadCharacterEvent} listener cancelled the load. */
 	@Nullable
@@ -249,12 +253,13 @@ public class Character {
 			ConsoleCommandCharDisable.playerCharEnable(this.player.getUniqueId().toString());
 			// Reloading the same character is not leaving it.
 			if (previous != null && !previous.key.equals(this.key)) left(this.player, previous, PuppetLeaveEvent.Reason.LOADED_OTHER);
-			return new Applied(revision, previous == null ? null : previous.key, wasFirstLoad);
+			return new Applied(revision, previous, wasFirstLoad);
 		}
 		return null;
 	}
 
-	private record LoadedNotice(Player body, long revision, CharacterLoadedEvent event) {}
+	/** {@code previousName}: the name of what the body wore before, for the admins' record; null if it wore nothing. */
+	private record LoadedNotice(Player body, long revision, CharacterLoadedEvent event, @Nullable String previousName) {}
 
 	/** {@code body}'s current wear revision (see {@link #wearRevisions}), or -1 if it wears nothing. */
 	static long wearRevision(Player body) {
@@ -267,11 +272,12 @@ public class Character {
 	 * Dropped, here or when its turn comes, once the body's revision moved on (a later wear, reload, swap or removal),
 	 * so no stale name goes out. Deliver with {@link #deliverLoaded}.
 	 */
-	static void queueLoaded(Player body, long revision, @Nullable CharacterKey previous, boolean firstLoad, boolean swap) {
+	static void queueLoaded(Player body, long revision, @Nullable Character previous, boolean firstLoad, boolean swap) {
 		Character worn = characterMap.get(body);
 		if (worn == null || wearRevision(body) != revision) return;
-		loadedQueue.add(new LoadedNotice(body, revision, new CharacterLoadedEvent(body, worn.key, previous, firstLoad,
-				swap, worn.getName())));
+		loadedQueue.add(new LoadedNotice(body, revision, new CharacterLoadedEvent(body, worn.key,
+				previous == null ? null : previous.key, firstLoad, swap, worn.getName()),
+				previous == null ? null : previous.getName()));
 	}
 
 	/**
@@ -287,12 +293,38 @@ public class Character {
 			LoadedNotice notice;
 			while ((notice = loadedQueue.poll()) != null) {
 				if (wearRevision(notice.body()) != notice.revision()) continue; // superseded
+				reportSwitch(notice);
 				Bukkit.getServer().getPluginManager().callEvent(notice.event());
 			}
 		} finally {
 			deliveringLoaded = false;
 			loadedQueue.clear(); // only left over if a call threw
 		}
+	}
+
+	/**
+	 * The admins' record ({@code sneakycharactermanager.character_switched}, README "The admins' record"): the body now
+	 * wears another character. Reported before the {@link CharacterLoadedEvent} goes out, so it comes before whatever
+	 * that event's listeners report, while the body still wears exactly this character. A reload of the worn character
+	 * is not a switch.
+	 */
+	private static void reportSwitch(LoadedNotice notice) {
+		CharacterLoadedEvent loaded = notice.event();
+		CharacterKey previous = loaded.getPreviousCharacterKey();
+		if (loaded.getCharacterKey().equals(previous) || !ChronicleEvent.hasListeners()) return;
+		// The recorder names the actor's character through SneakyUtils' few-tick cache, which can still hold the one
+		// this body wore before (a swap fires no LoadCharacterEvent; reads during a load can refill it).
+		PlayerUtil.clearCachedChecks(notice.body());
+		ChronicleEvent.of(SWITCHED).actor(notice.body())
+				.detail("character_id", loaded.getCharacterUUID())
+				.detail("character_owner", loaded.getOwnerUUID().toString())
+				.detail("character_name", loaded.getCharacterName())
+				.detail("previous_character_id", previous == null ? null : previous.characterId())
+				.detail("previous_character_owner", previous == null ? null : previous.owner().toString())
+				.detail("previous_character_name", notice.previousName())
+				.detail("swap", loaded.isSwap())
+				.detail("first_load", loaded.isFirstLoad())
+				.fire();
 	}
 
 	public Player getPlayer() {
