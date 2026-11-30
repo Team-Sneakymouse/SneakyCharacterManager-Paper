@@ -5,7 +5,6 @@ import java.util.List;
 import com.sneakyutils.util.TextUtility;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.CustomModelData;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -13,8 +12,9 @@ import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * The /char menu's items (SneakyCalendar's Items pattern): screen art pictures, invisible buttons over the art, icons.
- * Looks are {@code lom:} item models from craftengine-resources ({@code charmenu_*}, made by tools/char_menu).
+ * The /char menu's items (SneakyCalendar's Items pattern): invisible buttons over the art, icons. The art itself is in
+ * the title ({@link MenuText}). Looks are {@code lom:} item models from craftengine-resources ({@code charmenu_*}, made by
+ * tools/char_menu).
  */
 public final class MenuItems {
 
@@ -44,13 +44,6 @@ public final class MenuItems {
         });
     }
 
-    /** A picture with no tooltip. */
-    public static ItemStack picture(String model) {
-        ItemStack it = paper(model, null);
-        it.setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build());
-        return it;
-    }
-
     /** An invisible button over the art: only its tooltip shows. */
     public static ItemStack button(String name, List<String> lore) {
         ItemStack it = paper("invisible", null);
@@ -62,13 +55,6 @@ public final class MenuItems {
     public static ItemStack icon(String variant, String name, List<String> lore) {
         ItemStack it = paper("charmenu_icon", variant);
         named(it, name, lore);
-        return it;
-    }
-
-    /** A bank coin (the pack's {@code lom:coin_copper / coin_silver / coin_gold}). */
-    public static ItemStack coin(String model, String name, String lore) {
-        ItemStack it = paper(model, null);
-        named(it, name, List.of(lore));
         return it;
     }
 }

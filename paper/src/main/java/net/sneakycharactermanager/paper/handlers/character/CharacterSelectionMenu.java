@@ -56,12 +56,10 @@ public class CharacterSelectionMenu implements Listener {
 
     public static final String CHARACTER_SLOTS_PERMISSION_NODE = SneakyCharacterManager.IDENTIFIER + ".characterslots.";
     private static final int MENU_SIZE = 54;
-    /** Slot 0 holds the top art (drawn first, under everything), so characters start at 1. */
+    /** Slot 0 is the crest in the art, so characters start at 1. */
     private static final int FIRST_CHARACTER_SLOT = 1;
     private static final int LAST_CHARACTER_SLOT = 44;
     private static final int CHARS_PER_PAGE = LAST_CHARACTER_SLOT - FIRST_CHARACTER_SLOT + 1;
-    /** The panel art: any chest slot works, as it only covers the player's inventory below the chest. */
-    private static final int PANEL_ART_SLOT = 45;
     private static final int PREV_BUTTON_SLOT = 46;
     private static final int NEXT_BUTTON_SLOT = 53;
     private static final int COLOR_GOLD = 0xFFD36B;
@@ -205,8 +203,7 @@ public class CharacterSelectionMenu implements Listener {
             createSlots.clear();
             Arrays.fill(this.fake, null);
 
-            inv.setItem(0, MenuItems.picture("charmenu_top"));
-            inv.setItem(PANEL_ART_SLOT, MenuItems.picture("charmenu_panel"));
+            // the screen art is in the title (MenuText.screen): items would cover the title's text
 
             int startIndex = (currentPage - 1) * CHARS_PER_PAGE;
             int endIndex = Math.min(startIndex + CHARS_PER_PAGE, allCharacters.size());
@@ -290,9 +287,14 @@ public class CharacterSelectionMenu implements Listener {
 
             BankBalances.Balance b = p.bank;
             String note = "&8Wallet";
-            setFake(9, 3, MenuItems.coin("coin_copper", "&6Pennies: &f" + amount(b, b == null ? 0 : b.penny()), note));
-            setFake(9, 5, MenuItems.coin("coin_silver", "&7Silver: &f" + amount(b, b == null ? 0 : b.silver()), note));
-            setFake(9, 7, MenuItems.coin("coin_gold", "&eGold: &f" + amount(b, b == null ? 0 : b.gold()), note));
+            // The hotbar row is the player's real hotbar on the client, which the HUD draws under the open menu too, so
+            // only invisible buttons go there: the coins are in the art, these just carry the tooltips.
+            for (int col = 3; col < 9; col++) {
+                String line = col < 5 ? "&6Pennies: &f" + amount(b, b == null ? 0 : b.penny())
+                        : col < 7 ? "&7Silver: &f" + amount(b, b == null ? 0 : b.silver())
+                        : "&eGold: &f" + amount(b, b == null ? 0 : b.gold());
+                setFake(9, col, MenuItems.button(line, List.of(note)));
+            }
         }
 
         private String amount(BankBalances.Balance b, long value) {
@@ -324,7 +326,9 @@ public class CharacterSelectionMenu implements Listener {
 
         /** The title: the header, page text and every panel line, in the pack's line fonts. */
         private Component title() {
-            MenuText t = new MenuText();
+            MenuText t = new MenuText().screen();
+            int frame = selectedSlot();
+            if (frame >= 0) t.frame(frame / 9, frame % 9);
             t.text(8, 6, isAdmin() ? "Characters (admin)" : "Characters", COLOR_GOLD);
             int pages = pages();
             if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, COLOR_INK);
@@ -351,18 +355,27 @@ public class CharacterSelectionMenu implements Listener {
 
             String play = isAdmin() ? "INVENTORY"
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
-            t.center(34, 202, play, play.equals("PLAYING") ? COLOR_PALE : 0xFFFFFF);
+            t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : 0xFFFFFF);
 
             BankBalances.Balance b = p.bank;
-            t.text(98 - 18, 203, MenuText.fit(shortAmount(b, b == null ? 0 : b.penny()), 16), COLOR_INK);
-            t.text(134 - 18, 203, MenuText.fit(shortAmount(b, b == null ? 0 : b.silver()), 16), COLOR_INK);
-            t.text(170 - 18, 203, MenuText.fit(shortAmount(b, b == null ? 0 : b.gold()), 16), COLOR_INK);
+            t.text(98 - 18, 202, MenuText.fit(shortAmount(b, b == null ? 0 : b.penny()), 16), COLOR_INK);
+            t.text(134 - 18, 202, MenuText.fit(shortAmount(b, b == null ? 0 : b.silver()), 16), COLOR_INK);
+            t.text(170 - 18, 202, MenuText.fit(shortAmount(b, b == null ? 0 : b.gold()), 16), COLOR_INK);
             return t.build();
+        }
+
+        /** The chest slot of the shown character on this page, or -1. */
+        private int selectedSlot() {
+            if (selected == null) return -1;
+            int start = (currentPage - 1) * CHARS_PER_PAGE;
+            for (int i = start; i < Math.min(start + CHARS_PER_PAGE, allCharacters.size()); i++)
+                if (allCharacters.get(i).getCharacterUUID().equals(selected)) return FIRST_CHARACTER_SLOT + i - start;
+            return -1;
         }
 
         /** Stat row i (0..2): label and an optional right-aligned extra on its first line, the value below. */
         private void line(MenuText t, int i, String label, String value, String extra, int extraColor) {
-            int y = 141 + 18 * i;
+            int y = 140 + 18 * i;
             t.text(82, y, label, COLOR_LABEL);
             if (extra != null) {
                 String e = MenuText.fit(extra, 84 - MenuText.width(label) - 6);
@@ -395,8 +408,8 @@ public class CharacterSelectionMenu implements Listener {
                 return false;
             }
 
-            boolean isSelected = character.getCharacterUUID().equals(this.selected);
-            ItemStack characterHead = head(character, isSelected ? "charmenu_head_selected" : null);
+            // the selected one's gold frame is drawn in the title (MenuText.frame); the head keeps the vanilla model
+            ItemStack characterHead = head(character, null);
             SkullMeta skullMeta = (SkullMeta) characterHead.getItemMeta();
             skullMeta.displayName(TextUtility.INSTANCE.convertToComponent("&e" + character.getName()));
             List<Component> lore = new ArrayList<>();

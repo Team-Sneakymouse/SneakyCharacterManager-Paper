@@ -9,6 +9,10 @@ import net.kyori.adventure.text.format.TextColor;
  * {@code lom:leaderboards/menu/line_<y>} (made for SneakyLeaderboards by its tools/menu_art; printable ASCII, 8 px
  * tall, glyph top at container y) and their private-use spaces that move the pen. x and y are container GUI px; the
  * pen starts at 8. Every glyph is followed by KERN (-1), which undoes the client's 1 px gap after bitmap glyphs.
+ *
+ * The screen art is drawn here too, first, as glyphs of {@code lom:charmenu/art} (tools/char_menu/make_art.py): the
+ * client draws the container title before the slots, so items lie over it. Art drawn as items would hide all the text
+ * (it did); art in the title sits under both the text and the real items in the slots.
  */
 public final class MenuText {
 
@@ -22,6 +26,16 @@ public final class MenuText {
         5, 4, 5, 5, 2, 4, 5, 4, 5, 5, 5, 5, 5, 5, 4, 4, 5, 5, 6, 5, 5, 4, 3, 2, 2, 4, 4, 2, 4, 4, 4, 4, 4, 3, 4, 4, 2,
         2, 4, 2, 6, 4, 4, 4, 4, 3, 4, 3, 4, 4, 6, 4, 4, 4, 3, 2, 3, 4
     };
+
+    private static final Key ART_FONT = Key.key("lom", "charmenu/art");
+    private static final TextColor WHITE = TextColor.color(0xFFFFFF);
+    /** The art: 176 x 222 container px cut into 32 px tiles, 6 per row (the last 16 px wide), 7 rows (the last 30 tall). */
+    private static final int ART_BASE = 0xE200;
+    private static final int TILE = 32;
+    private static final int TILE_COLUMNS = 6;
+    private static final int TILE_ROWS = 7;
+    /** The selected-slot frame (18 x 18), one code per character row 0..4. */
+    private static final int FRAME_BASE = 0xE240;
 
     private Component title = Component.empty();
     private int pen = 8;
@@ -40,6 +54,28 @@ public final class MenuText {
 
     public MenuText center(int x, int y, String text, int color) {
         return text(x - width(text) / 2, y, text, color);
+    }
+
+    /** The whole screen's art, under everything else: call first. */
+    public MenuText screen() {
+        for (int row = 0; row < TILE_ROWS; row++)
+            for (int col = 0; col < TILE_COLUMNS; col++)
+                glyph(col * TILE, (char) (ART_BASE + row * TILE_COLUMNS + col), (col == TILE_COLUMNS - 1 ? 16 : TILE) + 1);
+        return this;
+    }
+
+    /** The gold frame around chest slot (row 0..4, col 0..8). */
+    public MenuText frame(int row, int col) {
+        if (row < 0 || row > 4 || col < 0 || col > 8) return this;
+        return glyph(7 + 18 * col, (char) (FRAME_BASE + row), 19);
+    }
+
+    /** An art glyph with its left edge at x; advance is its width + 1 (the client's gap after bitmap glyphs). */
+    private MenuText glyph(int x, char code, int advance) {
+        moveTo(x);
+        title = title.append(Component.text(code).font(ART_FONT).color(WHITE));
+        pen += advance;
+        return this;
     }
 
     public Component build() {
