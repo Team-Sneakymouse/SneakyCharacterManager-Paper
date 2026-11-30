@@ -289,7 +289,7 @@ public class CharacterSelectionMenu implements Listener {
             for (int col = 0; col < 3; col++) setFake(9, col, play);
 
             BankBalances.Balance b = p.bank;
-            String note = "&8Account bank: the same for all characters.";
+            String note = "&8Wallet";
             setFake(9, 3, MenuItems.coin("coin_copper", "&6Pennies: &f" + amount(b, b == null ? 0 : b.penny()), note));
             setFake(9, 5, MenuItems.coin("coin_silver", "&7Silver: &f" + amount(b, b == null ? 0 : b.silver()), note));
             setFake(9, 7, MenuItems.coin("coin_gold", "&eGold: &f" + amount(b, b == null ? 0 : b.gold()), note));
