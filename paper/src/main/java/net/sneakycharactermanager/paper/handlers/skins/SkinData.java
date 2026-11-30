@@ -588,8 +588,9 @@ public class SkinData extends BukkitRunnable {
         SkinApplyService.onMineSkinApplied(this, property);
 
         // Apply the skin to the /char menu if there is one
-        if (isMenuOpen()) {
-            CharacterMenuHolder holder = SneakyCharacterManager.getInstance().selectionMenu.activeMenus.get(this.player.getUniqueId().toString());
+        // (by holder: the menu reopens with a new inventory whenever its title changes)
+        if (this.inventory != null && this.player != null && this.player.isOnline()
+                && this.player.getOpenInventory().getTopInventory().getHolder(false) instanceof CharacterMenuHolder holder) {
             holder.displayCurrentPage();
         }
 

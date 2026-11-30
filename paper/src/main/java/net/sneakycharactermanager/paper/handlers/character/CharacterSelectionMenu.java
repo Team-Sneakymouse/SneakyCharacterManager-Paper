@@ -4,6 +4,7 @@ package net.sneakycharactermanager.paper.handlers.character;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.Arrays;
 
 import com.sneakyutils.util.DisplayOnlyInventoryHolder;
 import com.sneakyutils.util.InventoryUtility;
@@ -18,6 +19,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -33,7 +36,10 @@ import net.kyori.adventure.text.TextComponent;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.commands.CommandChar;
-import net.sneakycharactermanager.paper.handlers.skins.SkinQueue;
+import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
+import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
+import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
+import net.sneakycharactermanager.paper.handlers.character.menu.MenuText;
 import net.sneakycharactermanager.paper.handlers.skins.SkinApplyContext;
 import net.sneakycharactermanager.paper.handlers.skins.SkinApplyService;
 import net.sneakycharactermanager.paper.handlers.skins.SkinCache;
@@ -49,12 +55,23 @@ public class CharacterSelectionMenu implements Listener {
     protected NamespacedKey characterKey;
 
     public static final String CHARACTER_SLOTS_PERMISSION_NODE = SneakyCharacterManager.IDENTIFIER + ".characterslots.";
-    private static final Component CREATE_CHARACTER = TextUtility.INSTANCE.convertToComponent("&2Create Character");
-    private static final int CHARS_PER_PAGE = 50;
-    private static final int PREV_BUTTON_SLOT = 52;
+    private static final int MENU_SIZE = 54;
+    /** Slot 0 holds the top art (drawn first, under everything), so characters start at 1. */
+    private static final int FIRST_CHARACTER_SLOT = 1;
+    private static final int LAST_CHARACTER_SLOT = 44;
+    private static final int CHARS_PER_PAGE = LAST_CHARACTER_SLOT - FIRST_CHARACTER_SLOT + 1;
+    /** The panel art: any chest slot works, as it only covers the player's inventory below the chest. */
+    private static final int PANEL_ART_SLOT = 45;
+    private static final int PREV_BUTTON_SLOT = 46;
     private static final int NEXT_BUTTON_SLOT = 53;
-    private static final Component NEXT_PAGE = TextUtility.INSTANCE.convertToComponent("&aNext Page >");
-    private static final Component PREV_PAGE = TextUtility.INSTANCE.convertToComponent("&a< Previous Page");
+    private static final int COLOR_GOLD = 0xFFD36B;
+    private static final int COLOR_INK = 0x342314;
+    private static final int COLOR_LABEL = 0x7A5A38;
+    private static final int COLOR_PALE = 0xC8C8C8;
+    private static final int COLOR_WANTED = 0xB0302A;
+
+    /** Masks the opener's own slots as the panel while a /char menu is open. */
+    final MenuMask mask = new MenuMask(SneakyCharacterManager.getInstance());
 
     public class CharacterMenuHolder implements DisplayOnlyInventoryHolder {
 
@@ -69,6 +86,19 @@ public class CharacterSelectionMenu implements Listener {
         private Inventory inventory;
         protected int currentPage = 1;
         protected List<Character> allCharacters = new ArrayList<>();
+        /** The character shown in the panel (its ID), or null. */
+        protected String selected;
+        /** The panel's data per character ID, loaded the first time each is previewed. */
+        private final Map<String, CharacterPanel> panels = new HashMap<>();
+        /** Top slot -> character ID, and the create slots, of the page on screen. */
+        private final Map<Integer, String> slotCharacters = new HashMap<>();
+        private final Set<Integer> createSlots = new HashSet<>();
+        /** What the opener's own 36 slots show (the panel): 0..26 their inventory rows, 27..35 the hotbar. */
+        private final ItemStack[] fake = new ItemStack[36];
+        private Component shownTitle;
+        /** True while the menu is reopened for a new title, so its close isn't the menu closing. */
+        boolean reopening = false;
+        private boolean redrawQueued = false;
 
         boolean updated = false;
 
@@ -81,38 +111,26 @@ public class CharacterSelectionMenu implements Listener {
                 this.offlinePlayer = player;
             }
 
-            int size = 9;
-            if(this.player != null){
-                int count = Character.getPlayerCharacters(this.player.getUniqueId()).size();
-                size = Math.min((int) Math.floor((count + 1) / 9) * 9 + 9, 54);
-            }else {
-                if (this.offlinePlayer.getUniqueId() != null) {
-                    int count = Character.getPlayerCharacters(this.offlinePlayer.getUniqueId()).size();
-                    size = Math.min((int) Math.floor((count + 1) / 9) * 9 + 9, 54);
-                }
-            }
-
             this.opener = opener;
             if (this.player == null){
                 this.playerUUID = this.offlinePlayer.getUniqueId() == null ? "" : this.offlinePlayer.getUniqueId().toString();
-                inventory = Bukkit.createInventory(this, size,
-                        TextUtility.INSTANCE.convertToComponent("&e" + this.offlinePlayer.getName() == null ? "" : this.offlinePlayer.getName() + "'s Characters")
-                );
             }else{
                 this.playerUUID = this.player.getUniqueId().toString();
-                inventory = Bukkit.createInventory(this, size,
-                        TextUtility.INSTANCE.convertToComponent("&e" + this.player.getName() + "'s Characters")
-                );
             }
-
-
+            this.shownTitle = title();
+            this.inventory = Bukkit.createInventory(this, MENU_SIZE, this.shownTitle);
+            fill();
 
             requestCharacterList();
         }
 
         protected void setTooltipStrings() {
-            LEFT = "&eL-Click: &bSelect character.";
+            LEFT = "&eL-Click: &bShow, again to play.";
             SWAP_OFFHAND = "&eF: &bBegin character deletion.";
+        }
+
+        protected boolean isAdmin() {
+            return false;
         }
 
         private void requestCharacterList() {
@@ -123,61 +141,245 @@ public class CharacterSelectionMenu implements Listener {
             if (updated) return;
 
             this.allCharacters = characters;
+            if (this.selected == null) this.selected = defaultSelection();
             displayCurrentPage();
 
             updated = true;
         }
 
+        /** The character the owner is playing, if it's in the list, else the first one. */
+        private String defaultSelection() {
+            if (allCharacters.isEmpty()) return null;
+            if (this.player != null) {
+                for (Character c : allCharacters)
+                    if (Character.isWearing(this.player, CharacterKey.of(playerUUID, c.getCharacterUUID()))) return c.getCharacterUUID();
+            }
+            return allCharacters.get(0).getCharacterUUID();
+        }
+
+        /** Opens the menu for the opener, its own slots masked as the panel. */
+        void open() {
+            mask.opening(this.opener, MENU_SIZE);
+            this.opener.openInventory(this.inventory);
+            mask.opened(this.opener);
+            mask.show(this.opener, this.fake);
+            this.opener.updateInventory();
+        }
+
+        /** Redraws the whole screen: the page, the panel and the title (reopened when the title changed). */
         public void displayCurrentPage() {
-            this.getInventory().clear();
-            
+            Component title = title();
+            if (!title.equals(this.shownTitle) && this.opener.isOnline()
+                    && this.opener.getOpenInventory().getTopInventory().getHolder(false) == this) {
+                this.shownTitle = title;
+                this.inventory = Bukkit.createInventory(this, MENU_SIZE, title);
+                fill();
+                this.reopening = true;
+                try {
+                    open();
+                } finally {
+                    this.reopening = false;
+                }
+                return;
+            }
+            fill();
+            mask.show(this.opener, this.fake);
+            if (this.opener.getOpenInventory().getTopInventory().getHolder(false) == this) this.opener.updateInventory();
+        }
+
+        private int pages() {
+            int slots = allCharacters.size() + (canCreate() ? 1 : 0);
+            return Math.max(1, (slots + CHARS_PER_PAGE - 1) / CHARS_PER_PAGE);
+        }
+
+        private boolean canCreate() {
+            return this.getClass().equals(CharacterMenuHolder.class) && this.player != null
+                    && CharacterSlots.max(this.player) > allCharacters.size();
+        }
+
+        /** Puts the page's items into the chest and the panel's into {@link #fake}. */
+        private void fill() {
+            Inventory inv = this.inventory;
+            inv.clear();
+            slotCharacters.clear();
+            createSlots.clear();
+            Arrays.fill(this.fake, null);
+
+            inv.setItem(0, MenuItems.picture("charmenu_top"));
+            inv.setItem(PANEL_ART_SLOT, MenuItems.picture("charmenu_panel"));
+
             int startIndex = (currentPage - 1) * CHARS_PER_PAGE;
             int endIndex = Math.min(startIndex + CHARS_PER_PAGE, allCharacters.size());
-            int inventorySize = this.getInventory().getSize();
-            
-            for (int i = startIndex; i < endIndex && (i - startIndex) < inventorySize; i++) {
-                addItem(this.getInventory(), allCharacters.get(i), i - startIndex);
+            for (int i = startIndex; i < endIndex; i++) {
+                int slot = FIRST_CHARACTER_SLOT + (i - startIndex);
+                Character character = allCharacters.get(i);
+                if (addItem(inv, character, slot)) slotCharacters.put(slot, character.getCharacterUUID());
             }
 
-            if (inventorySize > PREV_BUTTON_SLOT) {
-                if (currentPage > 1) {
-                    ItemStack prevButton = new ItemStack(Material.ARROW);
-                    ItemMeta meta = prevButton.getItemMeta();
-                    meta.displayName(PREV_PAGE);
-                    prevButton.setItemMeta(meta);
-                    this.getInventory().setItem(PREV_BUTTON_SLOT, prevButton);
-                }
-            }
-
-            if (inventorySize > NEXT_BUTTON_SLOT) {
-                if (allCharacters.size() > currentPage * CHARS_PER_PAGE) {
-                    ItemStack nextButton = new ItemStack(Material.ARROW);
-                    ItemMeta meta = nextButton.getItemMeta();
-                    meta.displayName(NEXT_PAGE);
-                    nextButton.setItemMeta(meta);
-                    this.getInventory().setItem(NEXT_BUTTON_SLOT, nextButton);
-                }
-            }
-
-            if (this.getClass().equals(CharacterMenuHolder.class) && this.player != null) {
-                int maxCharacterSlots = CharacterSlots.max(this.player);
-                int openSlots = maxCharacterSlots - allCharacters.size();
-                
-                if (openSlots > 0 && allCharacters.size() <= currentPage * CHARS_PER_PAGE) {
-                    ItemStack createCharacterButton = new ItemStack(Material.LIME_STAINED_GLASS_PANE);
-                    ItemMeta meta = createCharacterButton.getItemMeta();
-                    meta.displayName(CREATE_CHARACTER);
-                    createCharacterButton.setItemMeta(meta);
-
-                    int startSlot = endIndex - startIndex;
-                    for (int i = 0; i < openSlots && startSlot + i < inventorySize && startSlot + i < 51; i++) {
-                        this.getInventory().setItem(startSlot + i, createCharacterButton);
+            if (canCreate()) {
+                int openSlots = CharacterSlots.max(this.player) - allCharacters.size();
+                ItemStack create = MenuItems.icon("create", "&2Create Character",
+                        List.of("&7Click to make a new character."));
+                int first = FIRST_CHARACTER_SLOT + Math.max(0, endIndex - startIndex);
+                if (allCharacters.size() <= currentPage * CHARS_PER_PAGE) {
+                    for (int i = 0; i < openSlots && first + i <= LAST_CHARACTER_SLOT; i++) {
+                        inv.setItem(first + i, create);
+                        createSlots.add(first + i);
                     }
                 }
             }
+
+            if (currentPage > 1) inv.setItem(PREV_BUTTON_SLOT, MenuItems.icon("prev", "&a< Previous Page", List.of()));
+            if (currentPage < pages()) inv.setItem(NEXT_BUTTON_SLOT, MenuItems.icon("next", "&aNext Page >", List.of()));
+
+            fillPanel();
         }
 
-        private void addItem(Inventory inventory, Character character, int index) {
+        private Character selectedCharacter() {
+            if (selected == null) return null;
+            for (Character c : allCharacters) if (c.getCharacterUUID().equals(selected)) return c;
+            return null;
+        }
+
+        private CharacterPanel panel(Character character) {
+            return panels.computeIfAbsent(character.getCharacterUUID(), id -> {
+                CharacterPanel p = new CharacterPanel(character.getKey());
+                p.load(this::queueRedraw);
+                return p;
+            });
+        }
+
+        /** One redraw next tick for however many lookups land this tick (each new title reopens the menu). */
+        private void queueRedraw() {
+            if (redrawQueued) return;
+            redrawQueued = true;
+            Bukkit.getScheduler().runTask(SneakyCharacterManager.getInstance(), () -> {
+                redrawQueued = false;
+                if (this.opener.isOnline() && this.opener.getOpenInventory().getTopInventory().getHolder(false) == this)
+                    displayCurrentPage();
+            });
+        }
+
+        /** The panel's items: portrait, stat icons, the Play button and the bank. The text is in {@link #title()}. */
+        private void fillPanel() {
+            Character c = selectedCharacter();
+            if (c == null) return;
+            CharacterPanel p = panel(c);
+
+            ItemStack portrait = head(c, "charmenu_portrait");
+            portrait.editMeta(m -> m.displayName(TextUtility.INSTANCE.convertToComponent("&e" + c.getName())));
+            setFake(7, 1, portrait);
+
+            List<String> extra = new ArrayList<>();
+            if (!c.getTitle().isEmpty()) extra.add("&7Title: &f" + c.getTitle());
+            String pronouns = CharacterPanel.pronouns(c.getGender());
+            if (!pronouns.isEmpty()) extra.add("&7Pronouns: &f" + pronouns);
+            stat(6, "race", "&eRace", p.race == null ? "..." : p.race, extra);
+            List<String> lvl = new ArrayList<>();
+            String level = p.totalLevel();
+            if (level != null) lvl.add("&7Total level: &f" + level);
+            stat(7, "occupation", "&eOccupation", p.occupation == null ? "..." : p.occupation, lvl);
+            List<String> wanted = new ArrayList<>();
+            int stars = p.wantedStars();
+            if (stars > 0) wanted.add("&cWanted: " + "*".repeat(stars));
+            stat(8, "playtime", "&ePlayed", p.playtime == null ? "..." : Playtime.format(p.playtimeNow()), wanted);
+
+            ItemStack play = MenuItems.button(playLabel(c), List.of(isAdmin() ? "&7Open this character's inventory."
+                    : "&7Load " + c.getNameUnformatted() + "."));
+            for (int col = 0; col < 3; col++) setFake(9, col, play);
+
+            BankBalances.Balance b = p.bank;
+            String note = "&8Account bank: the same for all characters.";
+            setFake(9, 3, MenuItems.coin("coin_copper", "&6Pennies: &f" + amount(b, b == null ? 0 : b.penny()), note));
+            setFake(9, 5, MenuItems.coin("coin_silver", "&7Silver: &f" + amount(b, b == null ? 0 : b.silver()), note));
+            setFake(9, 7, MenuItems.coin("coin_gold", "&eGold: &f" + amount(b, b == null ? 0 : b.gold()), note));
+        }
+
+        private String amount(BankBalances.Balance b, long value) {
+            if (b == null) return "...";
+            if (!b.known()) return "?";
+            return String.valueOf(value);
+        }
+
+        private String playLabel(Character c) {
+            if (isAdmin()) return "&e&lInventory";
+            if (this.player != null && Character.isWearing(this.player, c.getKey())) return "&7Playing";
+            return "&a&lPlay";
+        }
+
+        /** A stat row: its icon (col 3) and invisible buttons over its text, all with the value as tooltip. */
+        private void stat(int row, String icon, String label, String value, List<String> extra) {
+            List<String> lore = new ArrayList<>();
+            lore.add("&f" + value);
+            lore.addAll(extra);
+            setFake(row, 3, MenuItems.icon(icon, label, lore));
+            ItemStack hover = MenuItems.button(label, lore);
+            for (int col = 4; col < 9; col++) setFake(row, col, hover);
+        }
+
+        /** row 6..8 the inventory's rows, 9 the hotbar. */
+        private void setFake(int row, int col, ItemStack item) {
+            this.fake[row == 9 ? 27 + col : (row - 6) * 9 + col] = item;
+        }
+
+        /** The title: the header, page text and every panel line, in the pack's line fonts. */
+        private Component title() {
+            MenuText t = new MenuText();
+            t.text(8, 6, isAdmin() ? "Characters (admin)" : "Characters", COLOR_GOLD);
+            int pages = pages();
+            if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, COLOR_INK);
+            Character c = selectedCharacter();
+            if (c == null) {
+                if (updated || !allCharacters.isEmpty()) return t.build();
+                return t.center(88, 112, "Loading...", COLOR_INK).build();
+            }
+            CharacterPanel p = panel(c);
+            String pronouns = CharacterPanel.pronouns(c.getGender());
+            int nameMax = 104 - (pronouns.isEmpty() ? 0 : MenuText.width(pronouns) + 4);
+            t.text(64, 128, MenuText.fit(strip(c.getNameUnformatted()), nameMax), COLOR_GOLD);
+            if (!pronouns.isEmpty()) t.right(168, 128, pronouns, COLOR_PALE);
+
+            String race = p.race == null ? "..." : p.race;
+            String job = p.occupation == null ? "..." : p.occupation;
+            String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
+            String title = strip(c.getTitle());
+            String level = p.totalLevel();
+            int stars = p.wantedStars();
+            line(t, 0, "Race", race, title.isEmpty() ? null : title, COLOR_LABEL);
+            line(t, 1, "Occupation", job, level == null ? null : "Lv " + level, COLOR_LABEL);
+            line(t, 2, "Played", played, stars > 0 ? "*".repeat(stars) : null, COLOR_WANTED);
+
+            String play = isAdmin() ? "INVENTORY"
+                    : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
+            t.center(34, 202, play, play.equals("PLAYING") ? COLOR_PALE : 0xFFFFFF);
+
+            BankBalances.Balance b = p.bank;
+            t.text(98 - 18, 203, MenuText.fit(shortAmount(b, b == null ? 0 : b.penny()), 16), COLOR_INK);
+            t.text(134 - 18, 203, MenuText.fit(shortAmount(b, b == null ? 0 : b.silver()), 16), COLOR_INK);
+            t.text(170 - 18, 203, MenuText.fit(shortAmount(b, b == null ? 0 : b.gold()), 16), COLOR_INK);
+            return t.build();
+        }
+
+        /** Stat row i (0..2): label and an optional right-aligned extra on its first line, the value below. */
+        private void line(MenuText t, int i, String label, String value, String extra, int extraColor) {
+            int y = 141 + 18 * i;
+            t.text(82, y, label, COLOR_LABEL);
+            if (extra != null) {
+                String e = MenuText.fit(extra, 84 - MenuText.width(label) - 6);
+                t.right(167, y, e, extraColor);
+            }
+            t.text(82, y + 8, MenuText.fit(value, 84), COLOR_INK);
+        }
+
+        private String shortAmount(BankBalances.Balance b, long v) {
+            if (b == null) return "..";
+            if (!b.known()) return "?";
+            if (v >= 1_000_000) return (v / 1_000_000) + "m";
+            if (v >= 10_000) return (v / 1000) + "k";
+            return String.valueOf(v);
+        }
+
+        private boolean addItem(Inventory inventory, Character character, int index) {
             if (this.getClass().equals(CharacterMenuHolder.class) && this.player != null && !Character.canPlayerLoadCharacter(player, character.getCharacterUUID())) {
                 ItemStack skeletonHead = new ItemStack(Material.SKELETON_SKULL);
                 ItemMeta meta = skeletonHead.getItemMeta();
@@ -190,112 +392,131 @@ public class CharacterSelectionMenu implements Listener {
                 skeletonHead.setItemMeta(meta);
 
                 inventory.setItem(index, skeletonHead);
-                return;
+                return false;
             }
 
-            ItemStack characterHead = new ItemStack(Material.PLAYER_HEAD);
+            boolean isSelected = character.getCharacterUUID().equals(this.selected);
+            ItemStack characterHead = head(character, isSelected ? "charmenu_head_selected" : null);
             SkullMeta skullMeta = (SkullMeta) characterHead.getItemMeta();
-
             skullMeta.displayName(TextUtility.INSTANCE.convertToComponent("&e" + character.getName()));
             List<Component> lore = new ArrayList<>();
             lore.add(TextUtility.INSTANCE.convertToComponent(LEFT));
             lore.add(TextUtility.INSTANCE.convertToComponent(SWAP_OFFHAND));
             skullMeta.lore(lore);
-
             skullMeta.getPersistentDataContainer().set(characterKey, PersistentDataType.STRING, character.getCharacterUUID());
-            skullMeta.setOwningPlayer(this.opener);
             characterHead.setItemMeta(skullMeta);
+            inventory.setItem(index, characterHead);
 
+            if (cachedSkin(character) == null) {
+                SkinApplyService.requestSkin(this.opener, character.getKey(), character.getSkin(), character.isSlim(),
+                        SkinQueue.PRIO_ONLINE,
+                        SkinApplyContext.forMenu(skullMeta, characterHead, inventory, index));
+            }
+            return true;
+        }
+
+        /** The character's skin from the cache or its own texture, or null while it still has to be fetched. */
+        private ProfileProperty cachedSkin(Character character) {
             ProfileProperty profileProperty = SkinCache.get(this.opener.getUniqueId().toString(), character.getSkin());
-
             if (profileProperty == null && character.getTexture() != null && !character.getTexture().isEmpty() && character.getSignature() != null && !character.getSignature().isEmpty()) {
                 profileProperty = new ProfileProperty("textures", character.getTexture(), character.getSignature());
                 SkinCache.put(this.opener.getUniqueId().toString(), character.getSkin(), profileProperty);
             }
-
-            if (profileProperty == null) {
-                inventory.setItem(index, characterHead);
-
-                SkinApplyService.requestSkin(this.opener, character.getKey(), character.getSkin(), character.isSlim(),
-                        SkinQueue.PRIO_ONLINE,
-                        SkinApplyContext.forMenu(skullMeta, characterHead, inventory, index));
-            } else {
-                if(this.player == null){
-                    updateHead(skullMeta, this.opener, profileProperty, characterHead, inventory, index);
-                }else{
-                    updateHead(skullMeta, this.player, profileProperty, characterHead, inventory, index);
-                }
-            }
+            return profileProperty;
         }
 
-        private static void updateHead(SkullMeta skullMeta, OfflinePlayer player, ProfileProperty profileProperty, ItemStack characterHead, Inventory inventory, int index) {
-            skullMeta.setPlayerProfile(SkinUtil.handleCachedSkin(player, profileProperty));
-            characterHead.setItemMeta(skullMeta);
-            inventory.setItem(index, characterHead);
+        /** A player head with the character's skin (the opener's until it's loaded), drawn by {@code model} if given. */
+        private ItemStack head(Character character, String model) {
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            SkullMeta meta = (SkullMeta) head.getItemMeta();
+            ProfileProperty skin = cachedSkin(character);
+            if (skin == null) meta.setOwningPlayer(this.opener);
+            else meta.setPlayerProfile(SkinUtil.handleCachedSkin(this.player == null ? this.opener : this.player, skin));
+            head.setItemMeta(meta);
+            if (model != null) MenuItems.model(head, model);
+            return head;
         }
 
-        protected void clickedItem(ItemStack clickedItem) {
-            if (clickedItem == null) return;
-
-            if (clickedItem.getType() == Material.ARROW) {
-                ItemMeta meta = clickedItem.getItemMeta();
-                if (meta.displayName().equals(NEXT_PAGE)) {
-                    currentPage++;
-                    displayCurrentPage();
-                    return;
-                } else if (meta.displayName().equals(PREV_PAGE)) {
-                    currentPage--;
-                    displayCurrentPage();
-                    return;
-                }
-            }
-
-            if (clickedItem.getType().equals(Material.LIME_STAINED_GLASS_PANE)) {
-                ProxyMessagingUtil.sendByteArray(this.opener, "createNewCharacter", playerUUID);
-                this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aCreating a new character... Please Wait..."));
-                this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aOnce the character is created, use the /nick and /skin command to customize it!"));
-                this.player.closeInventory();
+        /** A click anywhere on the screen (raw slot: 0..53 the chest, 54.. the panel). */
+        protected void clicked(int raw, ClickType click) {
+            if (raw >= MENU_SIZE) {
+                int i = raw - MENU_SIZE;
+                if (i >= 27 && i <= 29 && click == ClickType.LEFT && selected != null) playSelected();
                 return;
             }
-            
-            if (!clickedItem.getType().equals(Material.PLAYER_HEAD)) return;
+            if (raw == PREV_BUTTON_SLOT && currentPage > 1 && click == ClickType.LEFT) {
+                currentPage--;
+                displayCurrentPage();
+                return;
+            }
+            if (raw == NEXT_BUTTON_SLOT && currentPage < pages() && click == ClickType.LEFT) {
+                currentPage++;
+                displayCurrentPage();
+                return;
+            }
+            if (createSlots.contains(raw) && click == ClickType.LEFT) {
+                createCharacter();
+                return;
+            }
+            String id = slotCharacters.get(raw);
+            if (id == null) return;
+            if (click == ClickType.LEFT) {
+                if (id.equals(selected)) {
+                    playSelected();
+                } else {
+                    selected = id;
+                    displayCurrentPage();
+                }
+            } else if (click == ClickType.SWAP_OFFHAND) {
+                deleteCharacter(id);
+            }
+        }
 
-            SkullMeta meta = (SkullMeta) clickedItem.getItemMeta();
+        private void createCharacter() {
+            ProxyMessagingUtil.sendByteArray(this.opener, "createNewCharacter", playerUUID);
+            this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aCreating a new character... Please Wait..."));
+            this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aOnce the character is created, use the /nick and /skin command to customize it!"));
+            this.player.closeInventory();
+        }
 
-            String characterUUID = meta.getPersistentDataContainer().get(characterKey, PersistentDataType.STRING);
-
-            if (characterUUID == null) return;
+        /** The Play button, or clicking the shown character again: load it. */
+        protected void playSelected() {
+            String characterUUID = selected;
+            if (characterUUID == null || this.player == null) return;
             if (Character.isWearing(this.player, CharacterKey.of(playerUUID, characterUUID))) {
                 this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aYou are already playing that character."));
                 return;
             }
+            if (!Character.canPlayerLoadCharacter(player, characterUUID)) return;
 
             this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aLoading your character... Please Wait..."));
             this.player.closeInventory();
             ProxyMessagingUtil.sendByteArray(this.opener, "selectCharacter", playerUUID, characterUUID);
         }
 
-        
-        protected void swapItem(ItemStack clickedItem) {
-            if (!clickedItem.getType().equals(Material.PLAYER_HEAD)) return;
-
-            SkullMeta meta = (SkullMeta) clickedItem.getItemMeta();
-
-            if (meta.displayName().equals(CREATE_CHARACTER)) return;
-
-            String characterUUID = meta.getPersistentDataContainer().get(characterKey, PersistentDataType.STRING);
-
-            if (characterUUID == null) return;
+        protected void deleteCharacter(String characterUUID) {
             if (Character.wearerOf(CharacterKey.of(playerUUID, characterUUID)) != null) {
                 this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aYou cannot delete a character that is being played."));
                 return;
             }
+            Character c = null;
+            for (Character each : allCharacters) if (each.getCharacterUUID().equals(characterUUID)) c = each;
+            String name = c == null ? characterUUID : c.getNameUnformatted();
 
-            this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aDeleting character &b'" + ((TextComponent) meta.displayName()).content() + "'&a. Type '/char confirm' within 10 seconds to confirm deletion."));
+            this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aDeleting character &b'" + name + "'&a. Type '/char confirm' within 10 seconds to confirm deletion."));
             Bukkit.getScheduler().runTaskLater(SneakyCharacterManager.getInstance(), () -> {
                 this.player.closeInventory();
             }, 1);
             CommandChar.deleteConfirmationMap.put(this.player, System.currentTimeMillis() + ";" + characterUUID);
+        }
+
+        protected String characterAt(int raw) {
+            return slotCharacters.get(raw);
+        }
+
+        protected String characterName(String characterUUID) {
+            for (Character each : allCharacters) if (each.getCharacterUUID().equals(characterUUID)) return each.getNameUnformatted();
+            return characterUUID;
         }
 
         @Override
@@ -307,6 +528,12 @@ public class CharacterSelectionMenu implements Listener {
             // Do not cancel skins on menu close. They are valuable as pre-cached data
             // and might be shared with background preloaders.
         }
+    }
+
+    /** Colour codes and similar markup out of a name or title, for the line fonts (plain ASCII). */
+    static String strip(String s) {
+        if (s == null) return "";
+        return s.replaceAll("(?i)[&§][0-9a-fk-orx]", "").replaceAll("<[^>]*>", "").trim();
     }
 
     public class AdminInventoryHolder implements InventoryHolder {
@@ -367,32 +594,47 @@ public class CharacterSelectionMenu implements Listener {
         public CharadminMenuHolder(OfflinePlayer player, Player opener) {
             super(player, opener);
         }
-        
+
         @Override
         protected void setTooltipStrings() {
-            LEFT = "&eL-Click: &bNothing yet.";
+            LEFT = "&eL-Click: &bShow details.";
             SWAP_OFFHAND = "&eF: &bOpen inventory.";
         }
 
         @Override
-        protected void clickedItem(ItemStack clickedItem) {
-            return;
+        protected boolean isAdmin() {
+            return true;
+        }
+
+        /** Admins preview with a click; the panel's button and F open the inventory editor. Nothing loads or deletes. */
+        @Override
+        protected void clicked(int raw, ClickType click) {
+            if (raw >= MENU_SIZE) {
+                int i = raw - MENU_SIZE;
+                if (i >= 27 && i <= 29 && click == ClickType.LEFT && selected != null) openEditor(selected);
+                return;
+            }
+            if (click == ClickType.SWAP_OFFHAND) {
+                String id = characterAt(raw);
+                if (id != null) openEditor(id);
+                return;
+            }
+            String id = characterAt(raw);
+            if (id != null && id.equals(selected) && click == ClickType.LEFT) return;
+            super.clicked(raw, click);
         }
 
         @Override
-        protected void swapItem(ItemStack clickedItem) {
-            if (!clickedItem.getType().equals(Material.PLAYER_HEAD)) return;
+        protected void playSelected() {
+            if (selected != null) openEditor(selected);
+        }
 
+        private void openEditor(String characterUUID) {
             if (!SneakyCharacterManager.getInstance().getConfig().getBoolean("manageInventories", true)) {
                 this.opener.sendMessage(TextUtility.INSTANCE.convertToComponent("&cmanageInventories is currently set to false in the config. Use direct inventory editing instead."));
                 return;
             }
 
-            SkullMeta meta = (SkullMeta) clickedItem.getItemMeta();
-
-            String characterUUID = meta.getPersistentDataContainer().get(characterKey, PersistentDataType.STRING);
-
-            if (characterUUID == null) return;
             CharacterKey key = CharacterKey.of(playerUUID, characterUUID);
             String refusal = inventoryEditRefusal(key);
             if (refusal != null) {
@@ -400,8 +642,8 @@ public class CharacterSelectionMenu implements Listener {
                 return;
             }
 
-            this.opener.sendMessage(TextUtility.INSTANCE.convertToComponent("&aEditing inventory for character &b'" + ((TextComponent) meta.displayName()).content() + "'&a."));
-            
+            this.opener.sendMessage(TextUtility.INSTANCE.convertToComponent("&aEditing inventory for character &b'" + characterName(characterUUID) + "'&a."));
+
             Bukkit.getScheduler().runTaskLater(SneakyCharacterManager.getInstance(), () -> {
                 File characterFile = GameplayFile.of(key);
                 YamlConfiguration config = GameplayFile.read(characterFile);
@@ -420,7 +662,7 @@ public class CharacterSelectionMenu implements Listener {
 
             }, 2);
         }
-    
+
     }
 
     /**
@@ -482,22 +724,22 @@ public class CharacterSelectionMenu implements Listener {
     public void openMenu(Player player) {
         if (!menuExists(player.getUniqueId().toString())) {
             CharacterMenuHolder holder = new CharacterMenuHolder(player, player);
-            player.openInventory(holder.getInventory());
             activeMenus.put(player.getUniqueId().toString(), holder);
+            holder.open();
         }else{ //This should ever happen but just incase!
             CharacterMenuHolder holder = activeMenus.get(player.getUniqueId().toString());
-            player.openInventory(holder.getInventory());
+            holder.open();
         }
     }
 
     public void openAdminMenu(OfflinePlayer player, Player opener) {
         if (!menuExists(opener.getUniqueId().toString())) {
             CharadminMenuHolder holder = new CharadminMenuHolder(player, opener);
-            opener.openInventory(holder.getInventory());
             activeMenus.put(opener.getUniqueId().toString(), holder);
+            holder.open();
         }else{ //This should ever happen but just incase!
-            CharadminMenuHolder holder = (CharadminMenuHolder) activeMenus.get(opener.getUniqueId().toString());
-            opener.openInventory(holder.getInventory());
+            CharacterMenuHolder holder = activeMenus.get(opener.getUniqueId().toString());
+            holder.open();
         }
     }
 
@@ -511,69 +753,56 @@ public class CharacterSelectionMenu implements Listener {
         // A late list for a menu the requester has since closed must not fill another owner's menu.
         if (!holder.playerUUID.equals(ownerUUID)) return;
         holder.receivedCharacterList(characters);
-
-        if (holder.getClass().equals(CharacterMenuHolder.class)) {
-            Player player = Bukkit.getPlayer(UUID.fromString(playerUUID));
-            int maxCharacterSlots = CharacterSlots.max(player);
-
-            if (characters.size() < holder.getInventory().getSize()) {
-                int openSlots = maxCharacterSlots - characters.size();
-
-                ItemStack createCharacterButton = new ItemStack(Material.LIME_STAINED_GLASS_PANE);
-                ItemMeta meta = createCharacterButton.getItemMeta();
-                meta.displayName(CREATE_CHARACTER);
-                createCharacterButton.setItemMeta(meta);
-
-                for (int i = 0; i < openSlots; i++) {
-                    if (characters.size() + i > Math.min(holder.getInventory().getSize() - 1, 50)) break;
-                    holder.getInventory().setItem(characters.size() + i, createCharacterButton);
-                }
-            }
-        }
     }
 
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
+        if (!(event.getView().getTopInventory().getHolder(false) instanceof CharacterMenuHolder holder)) return;
+        // Display-only, the player's own (masked) inventory included: nothing moves anywhere.
+        event.setCancelled(true);
         if (event.getClickedInventory() == null) return;
-
-        if (event.getView().getTopInventory().getHolder() instanceof CharacterMenuHolder) {
-            event.setCancelled(true);
-        }
-
-        Inventory inventory = event.getClickedInventory();
-
-        if (!(inventory.getHolder() instanceof CharacterMenuHolder characterMenuHolder)) return;
-
-        ItemStack clickedItem = event.getCurrentItem();
-        if (clickedItem == null) return;
-
-        if (event.getClick().equals(ClickType.LEFT)) characterMenuHolder.clickedItem(clickedItem);
-        else if (event.getClick().equals(ClickType.SWAP_OFFHAND)) characterMenuHolder.swapItem(clickedItem);
+        holder.clicked(event.getRawSlot(), event.getClick());
     }
 
     @EventHandler
     public void onInventoryInteract(InventoryInteractEvent event) {
         Inventory inventory = event.getView().getTopInventory();
-        if (!(inventory.getHolder() instanceof CharacterMenuHolder characterMenuHolder)) return;
+        if (!(inventory.getHolder(false) instanceof CharacterMenuHolder)) return;
         event.setCancelled(true); //Shouldnt be able to interact with anything if they are in Character Selection
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder(false) instanceof CharacterMenuHolder) event.setCancelled(true);
     }
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
         Inventory inventory = event.getInventory();
         Player player = (Player) event.getPlayer();
-        if (!(inventory.getHolder() instanceof CharacterMenuHolder)){
-            if(inventory.getHolder() instanceof AdminInventoryHolder adminInventoryHolder){
+        if (!(inventory.getHolder(false) instanceof CharacterMenuHolder closing)){
+            if(inventory.getHolder(false) instanceof AdminInventoryHolder adminInventoryHolder){
                 adminInventoryHolder.onClose();
             }
             return;
+        }
+        if (closing.reopening) return; // the same menu, reopened with a new title
+        if (mask.closed(player)) {
+            Bukkit.getScheduler().runTask(SneakyCharacterManager.getInstance(), () -> {
+                if (player.isOnline()) player.updateInventory();
+            });
         }
         CharacterMenuHolder menuHolder = activeMenus.get(player.getUniqueId().toString());
         if (menuHolder != null) {
             menuHolder.cleanup();
         }
         activeMenus.remove(player.getUniqueId().toString()); //Remove holder to save memory
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        mask.forget(event.getPlayer().getUniqueId());
     }
 
 }

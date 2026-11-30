@@ -98,6 +98,9 @@ public class Character {
 	private final Map<String, String[]> uniformVariants = new HashMap<>();
 
 	private boolean firstLoad = false;
+	/** Seconds played when this character was put on (from its file), and when (epoch millis, 0 until worn). */
+	private long playtimeBase;
+	private long wornSince;
 
 	/**
 	 * @param key    the character's owner and ID
@@ -204,6 +207,8 @@ public class Character {
 				config = seedFromBody ? snapshot() : GameplayFile.fresh(this.player.getInventory().getSize());
 				GameplayFile.write(characterFile, config.saveToString());
 			}
+			this.playtimeBase = config.getLong(Playtime.KEY, 0);
+			this.wornSince = System.currentTimeMillis();
 
 			if (SneakyCharacterManager.getInstance().getConfig().getBoolean("manageLocations", true)) {
 				Location playerLocation = config.getLocation("location");
@@ -619,6 +624,7 @@ public class Character {
 
 		Location playerLocation = this.player.getLocation();
 		config.set("location", playerLocation);
+		config.set(Playtime.KEY, getPlaytimeSeconds());
 
 		if (SneakyCharacterManager.getInstance().getConfig().getBoolean("manageInventories", true)) {
 			String inventoryYaml = InventoryUtility.inventoryToPaperYaml(this.player.getInventory());
@@ -629,6 +635,11 @@ public class Character {
 			config.set("attributes", serializeAttributes());
 		}
 		return config;
+	}
+
+	/** Seconds this character has been played, counting the time it has been worn since it was put on. */
+	public long getPlaytimeSeconds() {
+		return Playtime.total(this.playtimeBase, this.wornSince, System.currentTimeMillis());
 	}
 
 	public CharacterKey getKey() {
