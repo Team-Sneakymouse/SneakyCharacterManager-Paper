@@ -3,14 +3,17 @@
     python tools/char_menu/make_art.py <craftengine-resources root> [mockup.png]
 
 Writes into resources/dev/resourcepack/assets/lom of the pack checkout:
-  textures/item/charmenu/{top,panel,highlight}.png   screen art (container px, drawn 4x so the atlas keeps its mipmaps)
+  font/charmenu/art.json, textures/font/charmenu/*      the screen art as title glyphs (32 px tiles + the selected frame)
+  textures/item/charmenu/{top,panel,highlight}.png   the same art as items (only for plugin builds before the title art)
   textures/item/charmenu/icon/*.png                  16x16 stat / button icons
   models/item/charmenu/*.json, items/charmenu_*.json
 
-Layout (container GUI px, 6-row chest = 176 x 222; must match CharacterSelectionMenu):
-  top    y 0..125: title band, character slots rows 0-4, row 5 = prev (col 0) / page text / next (col 8)
-  panel  y 125..222: name band, portrait box (cols 0-2, rows 6-8), stat rows (icon col 3, text x 81),
-         hotbar: Play button (cols 0-2) and penny / silver / gold (cols 3, 5, 7)
+Layout (container GUI px, 6-row chest = 176 x 222; must match CharacterSelectionMenu and MenuText):
+  y 0..125: title band, character slots rows 0-4 (y 18 + 18r), row 5 = prev (col 1) / page text / next (col 8)
+  y 125..222: name band, portrait box (cols 0-2 of the player's rows, y 139/157/175), stat rows (icon col 3, text x 82),
+         hotbar (y 197): Play button (cols 0-2) and penny / silver / gold coins drawn in the art (cols 3, 5, 7)
+The art is drawn by the container title (font lom:charmenu/art), not by items: the client draws the title before the
+slots, so item art covered every line of text.
 Minecraft style: flat colours, one pixel size, no noise.
 """
 import json
@@ -77,53 +80,99 @@ def frame(d, w, h, top=True):
     rect(d, 4, 4 if top else 0, w - 5, h - 5, BG)
 
 
-def top():
-    im = Image.new("RGBA", (W, 125))
+def coin(d, x, y, kind):
+    """A 16x16 coin icon with its top left at (x, y): flat colours, one pixel size."""
+    dark, mid, light = COINS[kind]
+    rows = [
+        "................",
+        "................",
+        "......kkkk......",
+        "....kkmmmmkk....",
+        "...kmmllllmmk...",
+        "...kmlmmmmlmk...",
+        "..kmlmmddmmlmk..",
+        "..kmlmdmmdmlmk..",
+        "..kmlmdmmdmlmk..",
+        "..kmlmmddmmlmk..",
+        "...kmlmmmmlmk...",
+        "...kmmllllmmk...",
+        "....kkmmmmkk....",
+        "......kkkk......",
+        "................",
+        "................"]
+    pal = {"k": FRAME_DARK, "m": mid, "l": light, "d": dark}
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch != ".":
+                d.point((x + i, y + j), fill=pal[ch])
+
+
+COINS = {
+    "penny": ((122, 66, 28), (184, 115, 51), (232, 170, 104)),
+    "silver": ((120, 124, 138), (196, 198, 210), (244, 246, 252)),
+    "gold": ((176, 116, 18), (240, 190, 50), (255, 236, 140)),
+}
+
+# Real slot positions (top left of the 16x16 item), 6-row chest: chest rows y 18 + 18r, the player's rows 139 + 18i,
+# the hotbar 197. A well is drawn one px up and left of its slot.
+INV_Y = 139
+HOTBAR_Y = 197
+
+
+def screen():
+    """The whole 176 x 222 screen, drawn under everything by the title (font lom:charmenu/art)."""
+    im = Image.new("RGBA", (W, 222))
     d = ImageDraw.Draw(im)
-    frame(d, W, 125 + 4)  # the bottom border belongs to the panel
+    frame(d, W, 222)
     rect(d, 4, 4, W - 5, 15, TITLE_BAND)
     rect(d, 4, 16, W - 5, 16, GOLD_DARK)
     for r in range(5):
         for c in range(9):
-            if r or c:  # slot 0 holds this art itself: a crest instead of a well
+            if r or c:  # slot 0: a crest instead of a well
                 well(d, 7 + 18 * c, 17 + 18 * r)
     crest(d, 7, 17)
-    # row 5: slot 45 holds the panel art; page buttons in slots 46 and 53, a strip for the page text
+    # row 5: page buttons in slots 46 and 53, a strip for the page text
     well(d, 7 + 18, 107)
     well(d, 7 + 18 * 8, 107)
     rect(d, 46, 110, 135, 121, BG_DARK)
-    return im
-
-
-def panel():
-    im = Image.new("RGBA", (W, 97))
-    d = ImageDraw.Draw(im)
-    frame(d, W, 97, top=False)
-    rect(d, 4, 0, W - 5, 0, FRAME_LIGHT)      # seam with the chest
-    rect(d, 4, 1, W - 5, 13, BAND)            # name band (y 126..138)
-    rect(d, 4, 14, W - 5, 14, GOLD_DARK)
-    # portrait box: container x 7..60, y 139..192
-    rect(d, 6, 14, 61, 68, FRAME_DARK)
-    rect(d, 7, 15, 60, 67, (120, 96, 66))
-    rect(d, 8, 16, 59, 66, (156, 128, 90))
-    rect(d, 8, 58, 59, 66, (138, 112, 78))    # floor
+    # the player's inventory part
+    rect(d, 4, 125, W - 5, 125, FRAME_LIGHT)   # seam with the chest
+    rect(d, 4, 126, W - 5, 136, BAND)          # name band; the client's "Inventory" label (y 128) vanishes in it
+    rect(d, 4, 137, W - 5, 137, GOLD_DARK)
+    # portrait box over the slots of cols 0-2, rows 6-8 (x 7..60, y 138..191)
+    y0 = INV_Y - 1
+    rect(d, 6, y0, 61, y0 + 54, FRAME_DARK)
+    rect(d, 7, y0 + 1, 60, y0 + 53, (120, 96, 66))
+    rect(d, 8, y0 + 2, 59, y0 + 52, (156, 128, 90))
+    rect(d, 8, y0 + 44, 59, y0 + 52, (138, 112, 78))  # floor
     # stat rows: icon wells (col 3) and text strips
     for i in range(3):
-        y = 14 + 18 * i
+        y = y0 + 18 * i
         well(d, 61, y)
         rect(d, 80, y + 1, 168, y + 16, BG_DARK)
-    rect(d, 5, 70, W - 6, 70, FRAME_LIGHT)    # divider above the hotbar
-    # Play button: container x 7..60, y 197..214
-    y = 72
+    rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, FRAME_LIGHT)  # divider above the hotbar
+    # Play button over the hotbar's cols 0-2
+    y = HOTBAR_Y - 1
     rect(d, 7, y, 60, y + 17, GREEN_DARK)
     rect(d, 8, y + 1, 59, y + 16, GREEN)
     rect(d, 8, y + 1, 59, y + 1, GREEN_LIGHT)
     rect(d, 8, y + 1, 8, y + 16, GREEN_LIGHT)
-    # coins: wells at cols 3, 5, 7 and amount strips
-    for c in (3, 5, 7):
+    # coins in the art (the hotbar row shows in the HUD too, so no coin items there): wells at cols 3, 5, 7
+    for c, kind in zip((3, 5, 7), ("penny", "silver", "gold")):
         well(d, 7 + 18 * c, y)
+        coin(d, 8 + 18 * c, HOTBAR_Y, kind)
         rect(d, 7 + 18 * c + 18, y + 1, 7 + 18 * c + 34, y + 16, BG_DARK)
     return im
+
+
+def top():
+    """Old item art (slot 0) for plugin builds before the title art; same picture."""
+    return screen().crop((0, 0, W, 125))
+
+
+def panel():
+    """Old item art (slot 45) for plugin builds before the title art; same picture."""
+    return screen().crop((0, 125, W, 222))
 
 
 def highlight():
@@ -267,6 +316,8 @@ def write_pack(root):
     for name, (rows, pal) in ICONS.items():
         icon(rows, pal).save(tex / "icon" / f"{name}.png")
 
+    write_font(lom)
+
     models = lom / "models/item/charmenu"
     # top: slot 0 (8,18) -> covers y 0..125; panel: slot 45 (8,108) -> covers y 125..222
     jdump(models / "top.json", art_model("lom:item/charmenu/top", -7.75, 23.5, -36))
@@ -277,10 +328,13 @@ def write_pack(root):
         "elements": [{"from": [-1, -1, 0], "to": [17, 17, 0], "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#0"}}}],
         "display": {"gui": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]}, **ART_DISPLAY_HIDDEN},
     })
-    # the portrait: the player head special model, 3x in the GUI (placed in the centre slot of the 3x3 box)
+    # the portrait: the player head special model, 3x in the GUI (placed in the centre slot of the 3x3 box, x 26 y 157).
+    # The head special renders off-centre in this client: in game (2026-11-30) translation [0, 9, 0] put the head's
+    # centre at container (0, 187), 34 px left and 22 px below the slot centre (34, 165). The GUI translation is in GUI
+    # px, applied before rotation and scale, so [34, 31, 0] moves the head onto the slot centre (the box's middle).
     jdump(models / "portrait.json", {
         "parent": "minecraft:block/template_skull",
-        "display": {"gui": {"rotation": [30, 45, 0], "translation": [0, 9, 0], "scale": [3, 3, 3]}},
+        "display": {"gui": {"rotation": [30, 45, 0], "translation": [34, 31, 0], "scale": [3, 3, 3]}},
     })
     for name in ICONS:
         jdump(models / "icon" / f"{name}.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"lom:item/charmenu/icon/{name}"}})
@@ -298,6 +352,41 @@ def write_pack(root):
         "type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 0,
         "cases": [{"when": n, "model": {"type": "minecraft:model", "model": f"lom:item/charmenu/icon/{n}"}} for n in ICONS],
         "fallback": {"type": "minecraft:empty"}}})
+
+
+# ---------------------------------------------------------------- title font (must match menu/MenuText.java)
+ART_BASE = 0xE200     # screen tiles: code = ART_BASE + row * 6 + col
+FRAME_BASE = 0xE240   # selected-slot frame, one code per character row 0..4
+TILE = 128            # texels (32 GUI px); the client's font atlas pages are 256 px
+
+
+def write_font(lom):
+    """lom:charmenu/art: the screen cut into 32 px tiles (the title draws them first, so the text and the slot items go
+    over them) and the selected-slot frame. Glyph top = container y 13 - ascent (title at y 6, baseline 7)."""
+    tex = lom / "textures/font/charmenu"
+    tex.mkdir(parents=True, exist_ok=True)
+    for old in tex.glob("*.png"):
+        old.unlink()
+    art = big(screen())
+    providers = []
+    cols = (art.width + TILE - 1) // TILE
+    rows = (art.height + TILE - 1) // TILE
+    assert (cols, rows) == (6, 7), (cols, rows)
+    for r in range(rows):
+        for c in range(cols):
+            tile = art.crop((c * TILE, r * TILE, min((c + 1) * TILE, art.width), min((r + 1) * TILE, art.height)))
+            assert tile.getchannel("A").getextrema()[0] == 255, "the art must be opaque: MenuText assumes full-width advances"
+            name = f"art_{c}_{r}.png"
+            tile.save(tex / name)
+            providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
+                              "ascent": 13 - r * TILE // SCALE, "chars": [chr(ART_BASE + r * cols + c)]})
+    big(highlight()).save(tex / "frame.png")
+    for r in range(5):
+        providers.append({"type": "bitmap", "file": "lom:font/charmenu/frame.png", "height": 18,
+                          "ascent": 13 - (17 + 18 * r), "chars": [chr(FRAME_BASE + r)]})
+    path = lom / "font/charmenu/art.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"providers": providers}, ensure_ascii=True, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 # ---------------------------------------------------------------- mock-up
@@ -338,42 +427,37 @@ def mockup(pack, out):
 
     def draw(_img, x, y, t, color):
         texts.append((x, y, t, color))
-    screen = Image.new("RGBA", (W, 222), (0, 0, 0, 0))
-    screen.paste(top(), (0, 0))
-    screen.paste(panel(), (0, 125))
+    shot = screen()
     skins = sorted(Path(__file__).resolve().parents[4].joinpath("knowledge/world/reference/npc-skins").glob("*.png"))[:6]
-    names = ["Darrius Barringster", "Grumm", "Mr Chapeau", "Rina Tarcial", "Lyra Vinisto", "Pip"]
     for i, sk in enumerate(skins):
         x, y = 8 + 18 * (i + 1), 18
         if i == 2:
-            screen.alpha_composite(highlight(), (x - 1, y - 1))
-        screen.alpha_composite(face(sk), (x, y))
+            shot.alpha_composite(highlight(), (x - 1, y - 1))
+        shot.alpha_composite(face(sk), (x, y))
     for i in range(len(skins) + 1, len(skins) + 3):
-        screen.alpha_composite(icon(*ICONS["create"]), (8 + 18 * i, 18))
-    screen.alpha_composite(icon(*ICONS["next"]), (8 + 18 * 8, 108))
-    draw(screen, 8, 6, "Characters", GOLD)
-    draw(screen, 88 - width("Page 1/2") // 2, 112, "Page 1/2", (59, 38, 20))
-    # panel
+        shot.alpha_composite(icon(*ICONS["create"]), (8 + 18 * i, 18))
+    shot.alpha_composite(icon(*ICONS["next"]), (8 + 18 * 8, 108))
+    screen_ = shot
+    draw(screen_, 8, 6, "Characters", GOLD)
+    draw(screen_, 88 - width("Page 1/2") // 2, 112, "Page 1/2", (59, 38, 20))
+    # panel (same positions as CharacterSelectionMenu.title())
     sel = skins[2]
-    screen.alpha_composite(face(sel, 40), (14, 145))
-    draw(screen, 64, 128, "Mr Chapeau", GOLD)
-    draw(screen, 168 - width("he/him"), 128, "he/him", (200, 200, 200))
+    screen_.alpha_composite(face(sel, 40), (14, 145))
+    draw(screen_, 64, 128, "Mr Chapeau", GOLD)
+    draw(screen_, 168 - width("he/him"), 128, "he/him", (200, 200, 200))
     rows = [("race", "Race", "Gnome", "the Dapper"), ("occupation", "Occupation", "Haberdasher", "Lv 312"),
             ("playtime", "Played", "12h 34m", "**")]
     for i, (ic, label, value, extra) in enumerate(rows):
-        y = 140 + 18 * i
-        screen.alpha_composite(icon(*ICONS[ic]), (62, y))
-        draw(screen, 82, y + 1, label, (122, 90, 56))
-        draw(screen, 167 - width(extra), y + 1, extra, (150, 60, 40) if extra == "**" else (122, 90, 56))
-        draw(screen, 82, y + 9, value, (52, 35, 20))
-    draw(screen, 34 - width("PLAY") // 2, 202, "PLAY", (255, 255, 255))
-    coin = {"penny": (184, 115, 51), "silver": (200, 200, 210), "gold": (240, 190, 50)}
-    for (c, (n, col)) in zip((3, 5, 7), coin.items()):
-        x = 8 + 18 * c
-        ImageDraw.Draw(screen).ellipse([x + 3, 201, x + 12, 210], fill=col, outline=(60, 40, 20))
-        draw(screen, x + 18, 203, {"penny": "37", "silver": "4", "gold": "1"}[n], (52, 35, 20))
+        y = INV_Y + 18 * i
+        screen_.alpha_composite(icon(*ICONS[ic]), (62, y))
+        draw(screen_, 82, y + 1, label, (122, 90, 56))
+        draw(screen_, 167 - width(extra), y + 1, extra, (176, 48, 42) if extra == "**" else (122, 90, 56))
+        draw(screen_, 82, y + 9, value, (52, 35, 20))
+    draw(screen_, 34 - width("PLAY") // 2, HOTBAR_Y + 4, "PLAY", (255, 255, 255))
+    for c, n in zip((3, 5, 7), ("37", "4", "1")):
+        draw(screen_, 8 + 18 * c + 18, HOTBAR_Y + 5, n, (52, 35, 20))
     out_img = Image.new("RGBA", (W + 16, 222 + 16), (24, 24, 28, 255))
-    out_img.alpha_composite(screen, (8, 8))
+    out_img.alpha_composite(screen_, (8, 8))
     out_img = out_img.resize((out_img.width * 4, out_img.height * 4), Image.NEAREST)
     for x, y, t, color in texts:
         draw0(out_img, x + 8, y + 8, t, color)

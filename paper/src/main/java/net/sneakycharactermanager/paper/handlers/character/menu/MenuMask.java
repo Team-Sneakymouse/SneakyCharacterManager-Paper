@@ -27,6 +27,11 @@ import org.bukkit.plugin.Plugin;
  * It's done where the server's packets leave for the player (a handler in their connection's pipeline): every container
  * packet for the menu goes out with the player's slots replaced. There's no API for this, so it's the server's own
  * classes by reflection (Paper runs Mojang's names); if that ever fails the console says so once and the items just show.
+ *
+ * The client has one copy of the player's slots: an open menu's player slots are the same stacks the HUD hotbar draws
+ * (and the HUD stays visible under the menu). So whatever is shown in the menu's hotbar row also shows in the HUD,
+ * whichever packet carries it; no packet rewrite can keep the two apart. Only invisible items ({@code lom:invisible}
+ * buttons) may go in the hotbar row; anything that should be seen there belongs in the art.
  */
 public final class MenuMask {
 
