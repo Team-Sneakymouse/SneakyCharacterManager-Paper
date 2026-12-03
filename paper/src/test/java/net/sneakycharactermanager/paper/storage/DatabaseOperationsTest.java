@@ -58,6 +58,14 @@ class DatabaseOperationsTest {
                 .run(new CharacterRequest.ResolveSkin("p", "r", "http://slow.test/a.png", false), "").join();
         assertEquals("ERROR", ((DatabaseOperations.Resolved)failed.getFirst()).status());
     }
+    @Test void jimmyCantBeRenamedOrDeletedButKeepsOtherEdits() {
+        String owner = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        String jimmy = net.sneakycharactermanager.common.JimmyCharacter.id(owner);
+        assertTrue(DatabaseOperations.jimmyLocked(new CharacterRequest.Update(owner, jimmy, 2, new Object[]{"Bob"})));
+        assertTrue(DatabaseOperations.jimmyLocked(new CharacterRequest.Update(owner, jimmy, 3, new Object[]{false})));
+        assertFalse(DatabaseOperations.jimmyLocked(new CharacterRequest.Update(owner, jimmy, 7, new Object[]{"title"})));
+        assertFalse(DatabaseOperations.jimmyLocked(new CharacterRequest.Update(owner, "other", 2, new Object[]{"Bob"})));
+    }
     private Map<String,Object> row(String id, boolean enabled, String skinId) {
         return Map.of("character_id", id, "enabled", enabled, "name", id, "skin_id", skinId);
     }

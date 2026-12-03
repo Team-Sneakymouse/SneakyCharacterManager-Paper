@@ -102,7 +102,10 @@ public class CommandSkin extends CommandBase {
 					TextUtility.INSTANCE.convertToComponent("&4You aren't on a character right now, so you cannot use /skin."));
 			return false;
 		}
-		;
+		if (character.isJimmy()) {
+			player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4Jimmy always wears the Jimmy skin. Pick another character to use /skin."));
+			return false;
+		}
 
 		if (args[0].equalsIgnoreCase("state")) {
 			if (args.length < 2) {

@@ -211,7 +211,7 @@ def swell(d, x, y, s):
 # The panel (must match CharacterSelectionMenu.title()/fillPanel()):
 #   name band y 126..136; portrait box cols 0-2 of the player's rows; rows 6-8 right: penny / silver / gold, a coin well
 #   at col 3 and a wide strip (x 80..168) for amounts into the billions; hotbar: Play (cols 0-2), race icon well (col 3),
-#   play time strip (x 79..131, clock at 80) and level strip (x 133..168, star at 134).
+#   play time strip (x 79..131, clock at 80) and the title & pronouns strip (x 133..168, name tag centred).
 COIN_STRIP = (80, 168)
 PLAYED_STRIP = (79, 131)
 LEVEL_STRIP = (133, 168)
@@ -257,7 +257,8 @@ def draw_panel(im, s):
     rect(d, PLAYED_STRIP[0], y + 1, PLAYED_STRIP[1], y + 16, s["strip"])
     im.alpha_composite(icon(*ICONS["playtime"]), (PLAYED_STRIP[0] + 1, HOTBAR_Y))
     rect(d, LEVEL_STRIP[0], y + 1, LEVEL_STRIP[1], y + 16, s["strip"])
-    im.alpha_composite(icon(*ICONS["level"]), (LEVEL_STRIP[0] + 1, HOTBAR_Y))
+    # title & pronouns button (cols 7-8): the name tag, centred
+    im.alpha_composite(icon(*ICONS["identity"]), ((LEVEL_STRIP[0] + LEVEL_STRIP[1] + 1) // 2 - 8, HOTBAR_Y))
 
 
 def screen(race=None):
@@ -327,23 +328,91 @@ ICONS = {
         ".kbbbbbbbbbbbbk.",
         ".kkkkkkkkkkkkkk.",
         "................"], {"k": (52, 35, 20), "s": (230, 180, 140), "e": (40, 40, 60), "m": (170, 90, 80), "b": (70, 110, 170)}),
-    "level": ([
+    "identity": ([
         "................",
-        ".......kk.......",
-        "......kyyk......",
-        "......kyyk......",
-        ".....kyyyyk.....",
-        "kkkkkkyyyykkkkkk",
-        "kyyyyyyyyyyyyyyk",
-        ".kyyyyyyyyyyyyk.",
-        "..kyyyyyyyyyyk..",
-        "...kyyyyyyyyk...",
-        "...kyyyyyyyyk...",
-        "..kyyyykkyyyyk..",
-        "..kyyykk.kyyyk..",
-        ".kyyykk...kyyyk.",
-        ".kkkk......kkkk.",
-        "................"], {"k": (52, 35, 20), "y": (255, 211, 107)}),
+        "................",
+        "................",
+        "....kkkkkkkkkkk.",
+        "...kyyyyyyyyyyyk",
+        "..kyyyyyyyyyyyyk",
+        ".kyykkyywwwwwyyk",
+        ".kyk..kyyyyyyyyk",
+        ".kyk..kywwwwyyyk",
+        ".kyykkyyyyyyyyyk",
+        "..kyyyyyyyyyyyyk",
+        "...kyyyyyyyyyyyk",
+        "....kkkkkkkkkkk.",
+        "................",
+        "................",
+        "................"], {"k": (52, 35, 20), "y": (255, 211, 107), "w": (150, 104, 40)}),
+    "gender_masculine": ([
+        "................",
+        ".........kkkkkk.",
+        ".........kbbbbk.",
+        "..........kkbbk.",
+        ".........kbkbbk.",
+        "....kkkkkbbkkbk.",
+        "...kbbbbbbk..k..",
+        "..kbbkkkkbbk....",
+        "..kbk....kbk....",
+        "..kbk....kbk....",
+        "..kbk....kbk....",
+        "..kbbkkkkbbk....",
+        "...kbbbbbbk.....",
+        "....kkkkkk......",
+        "................",
+        "................"], {"k": (30, 40, 70), "b": (110, 170, 240)}),
+    "gender_feminine": ([
+        "................",
+        ".....kkkkkk.....",
+        "....kppppppk....",
+        "...kppkkkkppk...",
+        "...kpk....kpk...",
+        "...kpk....kpk...",
+        "...kpk....kpk...",
+        "...kppkkkkppk...",
+        "....kppppppk....",
+        ".....kkppkk.....",
+        "....kkkppkkk....",
+        "....kppppppk....",
+        "....kkkppkkk....",
+        "......kppk......",
+        "......kkkk......",
+        "................"], {"k": (70, 30, 50), "p": (240, 130, 180)}),
+    "gender_nonbinary": ([
+        "................",
+        "......kkkk......",
+        "....kkvvvvkk....",
+        "...kvvkkkkvvk...",
+        "..kvvk....kvvk..",
+        "..kvk......kvk..",
+        "..kvk......kvk..",
+        "..kvk......kvk..",
+        "..kvk......kvk..",
+        "..kvvk....kvvk..",
+        "...kvvkkkkvvk...",
+        "....kkvvvvkk....",
+        "......kkkk......",
+        "................",
+        "................",
+        "................"], {"k": (50, 30, 70), "v": (190, 140, 240)}),
+    "gender_clear": ([
+        "................",
+        "................",
+        "...kk......kk...",
+        "..kggk....kggk..",
+        "...kggk..kggk...",
+        "....kggkkggk....",
+        ".....kggggk.....",
+        "......kggk......",
+        ".....kggggk.....",
+        "....kggkkggk....",
+        "...kggk..kggk...",
+        "..kggk....kggk..",
+        "...kk......kk...",
+        "................",
+        "................",
+        "................"], {"k": (60, 60, 60), "g": (190, 190, 190)}),
     "playtime": ([
         "................",
         ".....kkkkkk.....",
@@ -398,6 +467,23 @@ ICONS = {
 }
 ICONS["next"] = ([r[::-1] for r in ICONS["prev"][0]], ICONS["prev"][1])
 
+# The race picker's icons (CharacterOptionsMenu.RACES): each race's SneakyHud power icon on a 16 x 16 canvas.
+PICKER_RACES = ["elf", "dwarf", "fae", "kobold", "turtle"]
+
+
+def race_icon(race):
+    ic = race_style(race)["icon"]
+    if ic.width > 16 or ic.height > 16:
+        ic = ic.copy()
+        ic.thumbnail((16, 16), Image.NEAREST)
+    im = Image.new("RGBA", (16, 16))
+    im.alpha_composite(ic, ((16 - ic.width) // 2, (16 - ic.height) // 2))
+    return im
+
+
+def icon_names():
+    return list(ICONS) + [f"race_{r}" for r in PICKER_RACES]
+
 
 def big(im):
     return im.resize((im.width * SCALE, im.height * SCALE), Image.NEAREST)
@@ -432,6 +518,8 @@ def write_pack(root):
     big(highlight()).save(tex / "highlight.png")
     for name, (rows, pal) in ICONS.items():
         icon(rows, pal).save(tex / "icon" / f"{name}.png")
+    for race in PICKER_RACES:
+        race_icon(race).save(tex / "icon" / f"race_{race}.png")
 
     write_font(lom)
 
@@ -457,7 +545,7 @@ def write_pack(root):
         "parent": "minecraft:block/template_skull",
         "display": {"gui": {"rotation": [30, 225, 180], "translation": [0, -14, 0], "scale": [3, 3, 3]}},
     })
-    for name in ICONS:
+    for name in icon_names():
         jdump(models / "icon" / f"{name}.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"lom:item/charmenu/icon/{name}"}})
 
     items = lom / "items"
@@ -471,7 +559,7 @@ def write_pack(root):
     ]}})
     jdump(items / "charmenu_icon.json", {"model": {
         "type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 0,
-        "cases": [{"when": n, "model": {"type": "minecraft:model", "model": f"lom:item/charmenu/icon/{n}"}} for n in ICONS],
+        "cases": [{"when": n, "model": {"type": "minecraft:model", "model": f"lom:item/charmenu/icon/{n}"}} for n in icon_names()],
         "fallback": {"type": "minecraft:empty"}}})
 
 
@@ -638,7 +726,6 @@ def mockup(pack, out):
             texts.append((167 - width(amt), y, amt, s["ink"]))
         texts.append((34 - width("PLAY") // 2, HOTBAR_Y + 4, "PLAY", (255, 255, 255)))
         texts.append((PLAYED_STRIP[0] + 19, HOTBAR_Y + 4, "12h 34m", s["ink"]))
-        texts.append((LEVEL_STRIP[1] - 1 - width("312"), HOTBAR_Y + 4, "312", s["ink"]))
         ox, oy = 16 + (n % cols) * (W + 8) * 4, 16 + (n // cols) * (222 + 8) * 4
         big_img.alpha_composite(big(shot), (ox, oy))
         for x, y, t, color in texts:

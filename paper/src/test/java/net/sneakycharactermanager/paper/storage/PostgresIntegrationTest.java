@@ -1,5 +1,7 @@
 package net.sneakycharactermanager.paper.storage;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
+
 import com.sneakydb.SneakyDBApi;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -104,8 +106,22 @@ class PostgresIntegrationTest {
         operations = new DatabaseOperations(store, url -> CompletableFuture.completedFuture("content-hash"));
     }
     List<DatabaseOperations.Effect> run(CharacterRequest request) { return operations.run(request, "Player").join(); }
+    /** The owner's list without Jimmy, whom every owner has (see {@link #everyOwnerHasOneJimmy}). */
     DatabaseOperations.Listed list(String owner) {
-        return (DatabaseOperations.Listed)run(new CharacterRequest.ListCharacters(owner, owner)).getFirst();
+        var listed = (DatabaseOperations.Listed)run(new CharacterRequest.ListCharacters(owner, owner)).getFirst();
+        return new DatabaseOperations.Listed(listed.owner(), listed.requester(), listed.revision(),
+                listed.characters().stream().filter(c -> !JimmyCharacter.is(owner, c.id())).toList(), listed.uniforms());
+    }
+    @Test void everyOwnerHasOneJimmy() {
+        for (int i = 0; i < 5; i++) store.ensureOwner(OWNER, "Player").join();
+        var all = ((DatabaseOperations.Listed)run(new CharacterRequest.ListCharacters(OWNER, OWNER)).getFirst()).characters();
+        var jimmies = all.stream().filter(c -> JimmyCharacter.is(OWNER, c.id())).toList();
+        assertEquals(1, jimmies.size());
+        assertEquals("Jimmy", jimmies.getFirst().name());
+        run(new CharacterRequest.Update(OWNER, jimmies.getFirst().id(), 2, new Object[]{"Not Jimmy"}));
+        run(new CharacterRequest.Update(OWNER, jimmies.getFirst().id(), 3, new Object[]{false}));
+        var after = ((DatabaseOperations.Listed)run(new CharacterRequest.ListCharacters(OWNER, OWNER)).getFirst()).characters();
+        assertEquals("Jimmy", after.stream().filter(c -> JimmyCharacter.is(OWNER, c.id())).findFirst().orElseThrow().name());
     }
     @Test void incompleteSchemaIsRejectedBeforeAnyIdentityWrites() throws Exception {
         sql("DROP TABLE scm.uniform_variants");

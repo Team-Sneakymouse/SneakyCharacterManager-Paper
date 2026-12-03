@@ -52,10 +52,7 @@ public class CommandCharGender extends CommandBase {
 		}
 
 		Gender gender = input.equals("clear") ? null : Gender.fromString(input);
-		character.setGender(gender);
-		SneakyCharacterManager.getInstance().nametagManager.nicknamePlayer(player, character.getDisplayName());
-
-		CharacterUpdates.send(player, character.getKey(), CharacterUpdates.GENDER, Gender.toConfigKeyNullable(gender));
+		apply(player, character, gender);
 
 		if (gender == null) {
 			player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aCleared gender for this character."));
@@ -63,6 +60,13 @@ public class CommandCharGender extends CommandBase {
 			player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aSet gender to &b" + Gender.toConfigKeyNullable(gender) + "&a."));
 		}
 		return true;
+	}
+
+	/** Sets the worn character's gender (null clears it): nameplate and storage. Also used by the /char menu. */
+	public static void apply(Player player, Character character, Gender gender) {
+		character.setGender(gender);
+		SneakyCharacterManager.getInstance().nametagManager.nicknamePlayer(player, character.getDisplayName());
+		CharacterUpdates.send(player, character.getKey(), CharacterUpdates.GENDER, Gender.toConfigKeyNullable(gender));
 	}
 
 	@Override

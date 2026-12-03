@@ -1,5 +1,7 @@
 package net.sneakycharactermanager.paper.storage;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
+
 import com.sneakydb.SneakyDBApi;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import java.util.*;
@@ -74,16 +76,27 @@ public final class SqlStore {
         return bounded(api.execute(sql, args));
     }
 
+    /**
+     * Creates the owner with a first character if storage doesn't know them, and makes sure they have Jimmy (fixed ID,
+     * {@link JimmyCharacter}); an existing Jimmy is left as he is. One statement: the foreign key is checked at its end.
+     */
     public CompletableFuture<Integer> ensureOwner(String owner, String name) {
         String id = UUID.randomUUID().toString();
         return execute("""
             WITH new_owner AS (
                 INSERT INTO scm.owners(owner_id, last_played_character) VALUES (?::uuid, ?::uuid)
                 ON CONFLICT (owner_id) DO NOTHING RETURNING owner_id
+            ), first_character AS (
+                INSERT INTO scm.characters(owner_id, character_id, name, skin)
+                SELECT owner_id, ?::uuid, ?, ? FROM new_owner
             )
-            INSERT INTO scm.characters(owner_id, character_id, name, skin)
-            SELECT owner_id, ?::uuid, ?, ? FROM new_owner
-            """, List.of(owner, id, id, name, ""));
+            INSERT INTO scm.characters(owner_id, character_id, name, skin, slim)
+            SELECT ?::uuid, ?::uuid, ?, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM scm.characters WHERE owner_id = ?::uuid AND character_id = ?::uuid)
+            ON CONFLICT DO NOTHING
+            """, List.of(owner, id, id, name, "",
+                owner, JimmyCharacter.id(owner), JimmyCharacter.NAME, JimmyCharacter.SKIN_URL, JimmyCharacter.SLIM,
+                owner, JimmyCharacter.id(owner)));
     }
 
     // Fixed allowlist: untrusted field names never enter SQL.

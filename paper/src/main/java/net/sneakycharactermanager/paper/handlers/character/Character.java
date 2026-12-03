@@ -1,5 +1,8 @@
 package net.sneakycharactermanager.paper.handlers.character;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
+import net.sneakycharactermanager.proxy.common.SkinContentHash;
+
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.api.character.PuppetLeaveEvent;
 
@@ -119,6 +122,22 @@ public class Character {
 		this.slim = slim;
 		this.gender = Gender.fromString(gender);
 		this.title = title == null ? "" : title;
+		if (isJimmy()) {
+			// Jimmy's name and skin never change: whatever storage says, he loads as Jimmy in the Jimmy skin.
+			this.name = JimmyCharacter.NAME;
+			this.slim = JimmyCharacter.SLIM;
+			if (!JimmyCharacter.isJimmySkin(skin) && !JimmyCharacter.isJimmySkin(SkinContentHash.mojangUrlFromTextureProperty(texture))) {
+				this.skin = JimmyCharacter.SKIN_URL;
+				this.skinUUID = "";
+				this.texture = "";
+				this.signature = "";
+			}
+		}
+	}
+
+	/** True for the account's Jimmy (see {@link JimmyCharacter}): first in /char, no slot, fixed name and skin. */
+	public boolean isJimmy() {
+		return JimmyCharacter.is(key.owner(), key.characterId());
 	}
 
 	/**
