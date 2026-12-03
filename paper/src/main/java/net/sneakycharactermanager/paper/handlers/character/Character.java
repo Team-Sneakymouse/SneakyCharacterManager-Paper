@@ -802,6 +802,9 @@ public class Character {
 	}
 
 	public static boolean canPlayerLoadCharacter(Player player, String characterUUID) {
+		// dead characters stay dead, bypass or not: only Monica's Lifenote or /charadmin revive brings them back
+		if (DeadCharacters.isDead(characterUUID))
+			return false;
 		if (player.hasPermission(SneakyCharacterManager.IDENTIFIER + ".admin.bypass.characterlocks"))
 			return true;
 

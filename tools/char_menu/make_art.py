@@ -177,6 +177,73 @@ DEFAULT_STYLE = {"panel": None, "page": BG, "edge": FRAME_DARK, "accent": GOLD_D
                  "ink": (52, 35, 20), "label": (122, 90, 56), "well": (WELL_DARK, WELL, WELL_LIGHT), "icon": None}
 
 
+# ---------------------------------------------------------------- the dead look (DeadCharacters)
+# A dead character's panel: black and red, with blood marks. Its font codes follow the races' (look len(RACES) + 1).
+DEAD = "dead"
+BLOOD_DARK = (92, 0, 0)
+BLOOD = (150, 8, 8)
+BLOOD_LIGHT = (200, 28, 22)
+
+
+def dead_panel():
+    """A 16 x 16 nine-slice source: black page, blood-red edge."""
+    im = Image.new("RGBA", (16, 16), (16, 8, 8, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 15, 15], outline=(60, 0, 0))
+    d.rectangle([1, 1, 14, 14], outline=BLOOD)
+    d.rectangle([2, 2, 13, 13], outline=(36, 6, 6))
+    return im
+
+
+def dead_style():
+    return {"panel": dead_panel(), "page": (16, 8, 8), "edge": (60, 0, 0), "accent": BLOOD, "strip": (42, 12, 12),
+            "ink": (244, 226, 222), "label": (226, 84, 72), "well": ((6, 2, 2), (46, 14, 14), (110, 16, 16)),
+            "icon": icon(*ICONS["skull"]), "play": ((40, 0, 0), (112, 6, 6), (170, 30, 26))}
+
+
+def style(look):
+    if look is None:
+        return DEFAULT_STYLE
+    return dead_style() if look == DEAD else race_style(look)
+
+
+def splat(d, cx, cy, r, drops):
+    """A flat blood splat: a blob of rows round (cx, cy), a highlight, and drops at the given offsets."""
+    for dy in range(-r, r + 1):
+        half = int((r * r - dy * dy) ** 0.5 + 0.5)
+        rect(d, cx - half, cy + dy, cx + half, cy + dy, BLOOD)
+    rect(d, cx - r + 1, cy + r - 1, cx + r - 1, cy + r, BLOOD_DARK)
+    rect(d, cx - r // 2, cy - r // 2, cx - r // 2 + 1, cy - r // 2, BLOOD_LIGHT)
+    for ox, oy, size in drops:
+        rect(d, cx + ox, cy + oy, cx + ox + size - 1, cy + oy + size - 1, BLOOD)
+
+
+def drip(d, x, y, length, w=2):
+    """A drip running down from (x, y), with a drop at the end."""
+    rect(d, x, y, x + w - 1, y + length, BLOOD)
+    rect(d, x + w - 1, y, x + w - 1, y + length, BLOOD_DARK)
+    rect(d, x - 1, y + length - 1, x + w, y + length + 2, BLOOD)
+    rect(d, x, y + length + 3, x + w - 1, y + length + 3, BLOOD_DARK)
+
+
+def blood(im):
+    """The dead panel's blood marks: drips off the seam and the accent lines, splats in the corners and on the frame.
+    Kept off the coin and played strips' text rows (y 141..150, 159..168, 177..186, 199..208 at x 82..167)."""
+    d = ImageDraw.Draw(im)
+    for x, length in ((14, 5), (30, 9), (47, 3), (72, 7), (118, 4), (151, 8), (165, 3)):
+        drip(d, x, 125, length)   # off the seam with the chest, over the name band
+    for x, length in ((10, 6), (23, 11), (40, 4), (55, 8)):
+        drip(d, x, 138, length)   # down the portrait box
+    splat(d, 6, 214, 5, ((7, -4, 2), (9, 1, 1), (-1, -8, 2)))
+    splat(d, 170, 133, 4, ((-7, 3, 2), (-5, 7, 1)))
+    splat(d, 154, 213, 3, ((-6, -2, 1), (5, -4, 2)))
+    splat(d, 70, 192, 3, ((5, 1, 1), (-5, 2, 2)))
+    for x in (3, 4):
+        rect(d, x, 150, x, 172 - 6 * (x - 3), BLOOD)   # a smear down the left frame
+    rect(d, W - 4, 176, W - 4, 196, BLOOD)
+    rect(d, W - 5, 182, W - 5, 190, BLOOD_DARK)
+
+
 def nine_slice(src, w, h, c=5):
     """src stretched to w x h keeping its c px border; the middle is tiled, not stretched."""
     out = Image.new("RGBA", (w, h))
@@ -245,10 +312,11 @@ def draw_panel(im, s):
     rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, s["accent"])  # divider above the hotbar
     # Play button over the hotbar's cols 0-2
     y = HOTBAR_Y - 1
-    rect(d, 7, y, 60, y + 17, GREEN_DARK)
-    rect(d, 8, y + 1, 59, y + 16, GREEN)
-    rect(d, 8, y + 1, 59, y + 1, GREEN_LIGHT)
-    rect(d, 8, y + 1, 8, y + 16, GREEN_LIGHT)
+    pdark, pmid, plight = s.get("play", (GREEN_DARK, GREEN, GREEN_LIGHT))
+    rect(d, 7, y, 60, y + 17, pdark)
+    rect(d, 8, y + 1, 59, y + 16, pmid)
+    rect(d, 8, y + 1, 59, y + 1, plight)
+    rect(d, 8, y + 1, 8, y + 16, plight)
     # race / played / level: art only (the hotbar row shows in the HUD too, so nothing visible may be an item there)
     swell(d, 61, y, s)
     if s["icon"] is not None:
@@ -279,7 +347,9 @@ def screen(race=None):
     well(d, 7 + 18, 107)
     well(d, 7 + 18 * 8, 107)
     rect(d, 46, 110, 135, 121, BG_DARK)
-    draw_panel(im, DEFAULT_STYLE if race is None else race_style(race))
+    draw_panel(im, style(race))
+    if race == DEAD:
+        blood(im)
     return im
 
 
@@ -313,6 +383,24 @@ def icon(rows, palette):
 
 
 ICONS = {
+    # the dead look's race well: a skull
+    "skull": ([
+        "................",
+        "....kkkkkkkk....",
+        "...kwwwwwwwwk...",
+        "..kwwwwwwwwwwk..",
+        "..kwwwwwwwwwwk..",
+        "..kwkkkwwkkkwk..",
+        "..kwkrkwwkrkwk..",
+        "..kwkkkwwkkkwk..",
+        "..kwwwwkkwwwwk..",
+        "...kwwwwwwwwk...",
+        "....kwkwkwkk....",
+        "....kwwwwwwk....",
+        ".....kkkkkk.....",
+        "................",
+        "................",
+        "................"], {"k": (30, 6, 6), "w": (226, 218, 204), "r": (200, 20, 20)}),
     "race": ([
         "................",
         ".....kkkkkk.....",
@@ -469,6 +557,25 @@ ICONS = {
 }
 ICONS["next"] = ([r[::-1] for r in ICONS["prev"][0]], ICONS["prev"][1])
 
+
+def _dead_icon():
+    """The grid slot of a dead character: DEAD in red, 3 x 6 letters with a dark shadow down-right."""
+    glyphs = {"D": ["rr.", "r.r", "r.r", "r.r", "r.r", "rr."], "E": ["rrr", "r..", "rr.", "r..", "r..", "rrr"],
+              "A": [".r.", "r.r", "r.r", "rrr", "r.r", "r.r"]}
+    grid = [["."] * 16 for _ in range(16)]
+    for i, ch in enumerate("DEAD"):
+        for y, row in enumerate(glyphs[ch]):
+            for x, c in enumerate(row):
+                if c == "r":
+                    gx, gy = i * 4 + x, 5 + y
+                    if grid[gy + 1][gx + 1] == ".":
+                        grid[gy + 1][gx + 1] = "k"
+                    grid[gy][gx] = "r"
+    return (["".join(r) for r in grid], {"r": (214, 22, 22), "k": (40, 0, 0)})
+
+
+ICONS["dead"] = _dead_icon()
+
 # The race picker's icons (CharacterOptionsMenu.RACES): each race's SneakyHud power icon on a 16 x 16 canvas.
 PICKER_RACES = ["elf", "dwarf", "fae", "kobold", "turtle"]
 
@@ -485,6 +592,39 @@ def race_icon(race):
 
 def icon_names():
     return list(ICONS) + [f"race_{r}" for r in PICKER_RACES]
+
+
+def dead_stamp():
+    """The DEAD stamp over a dead character's portrait: 48 x 18 (one texel per GUI px at the portrait's scale 3)."""
+    red, dark = (206, 18, 18), (130, 0, 0)
+    im = Image.new("RGBA", (48, 18))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 47, 17], outline=red)
+    d.rectangle([1, 1, 46, 16], outline=red)
+    d.rectangle([3, 3, 44, 14], outline=dark)
+    # letters 7 x 8, strokes 2 px, 3 px apart, from x 6, y 5
+    def letter(x, ch):
+        y = 5
+        if ch == "D":
+            rect(d, x, y, x + 1, y + 7, red)
+            rect(d, x, y, x + 4, y + 1, red)
+            rect(d, x, y + 6, x + 4, y + 7, red)
+            rect(d, x + 5, y + 1, x + 6, y + 6, red)
+        elif ch == "E":
+            rect(d, x, y, x + 1, y + 7, red)
+            rect(d, x, y, x + 6, y + 1, red)
+            rect(d, x, y + 3, x + 4, y + 4, red)
+            rect(d, x, y + 6, x + 6, y + 7, red)
+        elif ch == "A":
+            rect(d, x, y + 1, x + 1, y + 7, red)
+            rect(d, x + 5, y + 1, x + 6, y + 7, red)
+            rect(d, x + 1, y, x + 5, y + 1, red)
+            rect(d, x, y + 4, x + 6, y + 5, red)
+    for i, ch in enumerate("DEAD"):
+        letter(6 + i * 10, ch)
+    for x, y in ((2, 9), (45, 4), (20, 15), (33, 2), (9, 2), (40, 15)):   # worn ink: gaps in the border
+        im.putpixel((x, y), (0, 0, 0, 0))
+    return im
 
 
 def big(im):
@@ -523,6 +663,7 @@ def write_pack(root):
     for race in PICKER_RACES:
         race_icon(race).save(tex / "icon" / f"race_{race}.png")
 
+    big(dead_stamp()).save(tex / "dead_stamp.png")
     write_font(lom)
 
     models = lom / "models/item/charmenu"
@@ -547,6 +688,14 @@ def write_pack(root):
         "parent": "minecraft:block/template_skull",
         "display": {"gui": {"rotation": [30, 225, 180], "translation": [0, -14, 0], "scale": [3, 3, 3]}},
     })
+    # the DEAD stamp: a flat plane in front of the portrait head, slightly turned, same slot and scale 3 (48 x 18 GUI px)
+    jdump(models / "dead_stamp.json", {
+        "gui_light": "front",
+        "textures": {"particle": "lom:item/charmenu/dead_stamp", "0": "lom:item/charmenu/dead_stamp"},
+        "elements": [{"from": [0, 5, 16], "to": [16, 11, 16], "shade": False,
+                      "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#0"}}}],
+        "display": {"gui": {"rotation": [0, 0, 12], "translation": [0, 0, 16], "scale": [3, 3, 3]}, **ART_DISPLAY_HIDDEN},
+    })
     for name in icon_names():
         jdump(models / "icon" / f"{name}.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"lom:item/charmenu/icon/{name}"}})
 
@@ -558,6 +707,10 @@ def write_pack(root):
     print(f"portrait hats: {covered} covered, {len(skipped)} skipped")
     for hid, why in skipped:
         print(f"  skipped {hid}: {why}")
+    jdump(items / "charmenu_portrait_dead.json", {"oversized_in_gui": True, "model": {"type": "minecraft:composite", "models": [
+        {"type": "minecraft:special", "base": "lom:item/charmenu/portrait", "model": {"type": "minecraft:player_head"}},
+        {"type": "minecraft:model", "model": "lom:item/charmenu/dead_stamp"},
+    ]}})
     jdump(items / "charmenu_head_selected.json", {"oversized_in_gui": True, "model": {"type": "minecraft:composite", "models": [
         {"type": "minecraft:model", "model": "lom:item/charmenu/highlight"},
         {"type": "minecraft:special", "base": "minecraft:block/template_skull", "model": {"type": "minecraft:player_head"}},
@@ -600,7 +753,7 @@ def write_font(lom):
         tile.save(tex / name)
         providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
                           "ascent": 13 - r * TILE // SCALE, "chars": [chr(ART_BASE + r * 6 + c)]})
-    for i, race in enumerate(RACES):
+    for i, race in enumerate(RACES + [DEAD]):
         (tex / race).mkdir(exist_ok=True)
         for old in (tex / race).glob("*.png"):
             old.unlink()
@@ -659,7 +812,7 @@ def _hex(c):
 
 def write_java():
     """menu/MenuRaces.java: the races with a panel look, in font order, and their text colours."""
-    rows = [DEFAULT_STYLE] + [race_style(r) for r in RACES]
+    rows = [DEFAULT_STYLE] + [race_style(r) for r in RACES] + [dead_style()]
     names = ", ".join(f'"{r}"' for r in RACES)
     ink = ", ".join(_hex(s["ink"]) for s in rows)
     label = ", ".join(_hex(s["label"]) for s in rows)
@@ -671,7 +824,8 @@ import java.util.Locale;
 
 /**
  * GENERATED by tools/char_menu/make_art.py: do not edit. The races whose /char panel takes their SneakyHud look (font
- * lom:charmenu/art, codes MenuText.RACE_BASE + index * 0x20), and the panel's text colours per look (0: no race).
+ * lom:charmenu/art, codes MenuText.RACE_BASE + index * 0x20), and the panel's text colours per look (0: no race;
+ * {{@link #DEAD}}: a dead character).
  */
 public final class MenuRaces {{
 
@@ -679,6 +833,8 @@ public final class MenuRaces {{
 
     /** Font order (SneakyHud texture folders). Believers have no HUD look: the default one. */
     public static final List<String> RACES = List.of({names});
+    /** A dead character's look (DeadCharacters): black and red with blood, after the races' in the font. */
+    public static final int DEAD = RACES.size() + 1;
     private static final int[] INK = {{{ink}}};
     private static final int[] LABEL = {{{label}}};
 
@@ -705,13 +861,13 @@ def mockup(pack, out):
     global HUD_ROOT
     HUD_ROOT = pack
     draw0, width = font_drawer(pack)
-    looks = [None] + RACES
+    looks = [None] + RACES + [DEAD]
     skins = sorted(Path(__file__).resolve().parents[4].joinpath("knowledge/world/reference/npc-skins").glob("*.png"))[:6]
     cols = 5
     sheet_rows = (len(looks) + cols - 1) // cols
     big_img = Image.new("RGBA", ((W + 8) * cols * 4 + 32, (222 + 8) * sheet_rows * 4 + 32), (24, 24, 28, 255))
     for n, race in enumerate(looks):
-        s = DEFAULT_STYLE if race is None else race_style(race)
+        s = style(race)
         texts = []
         shot = screen(race)
         for i, sk in enumerate(skins):
@@ -723,13 +879,18 @@ def mockup(pack, out):
         texts.append((8, 6, "Characters", GOLD))
         texts.append((88 - width("Page 1/2") // 2, 112, "Page 1/2", (59, 38, 20)))
         shot.alpha_composite(face(skins[2], 40), (14, 145))
+        if race == DEAD:
+            st = dead_stamp()
+            shot.alpha_composite(st.rotate(12, expand=True, resample=Image.NEAREST), (34 - (st.width + 4) // 2, 165 - (st.height + 10) // 2))
+            shot.alpha_composite(icon(*ICONS["dead"]), (8 + 18 * 2, 18))
         texts.append((64, 128, race or "no race", GOLD))
         texts.append((168 - width("he/him"), 128, "he/him", (200, 200, 200)))
         for i, (lab, amt) in enumerate((("Pennies", "1,234,567,890"), ("Silver", "48,213"), ("Gold", "7"))):
             y = INV_Y + 18 * i + 4
             texts.append((82, y, lab, s["label"]))
             texts.append((167 - width(amt), y, amt, s["ink"]))
-        texts.append((34 - width("PLAY") // 2, HOTBAR_Y + 4, "PLAY", (255, 255, 255)))
+        play = "DEAD" if race == DEAD else "PLAY"
+        texts.append((34 - width(play) // 2, HOTBAR_Y + 4, play, (255, 59, 48) if race == DEAD else (255, 255, 255)))
         texts.append((PLAYED_STRIP[0] + 19, HOTBAR_Y + 4, "12h 34m", s["ink"]))
         ox, oy = 16 + (n % cols) * (W + 8) * 4, 16 + (n // cols) * (222 + 8) * 4
         big_img.alpha_composite(big(shot), (ox, oy))

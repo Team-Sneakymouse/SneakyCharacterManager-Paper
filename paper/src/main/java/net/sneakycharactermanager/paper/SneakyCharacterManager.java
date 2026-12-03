@@ -103,6 +103,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 		characterOptionsMenu = new CharacterOptionsMenu();
 
 		saveDefaultConfig();
+		net.sneakycharactermanager.paper.handlers.character.DeadCharacters.load();
 		registerMagicItems();
         try {
             storageMode = StorageMode.parse(getConfig().getString("storage.backend"));
@@ -156,6 +157,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 		getServer().getPluginManager().registerEvents(titleSelectionMenu, this);
 		getServer().getPluginManager().registerEvents(characterOptionsMenu, this);
 		getServer().getPluginManager().registerEvents(new DeathListener(), this);
+		getServer().getPluginManager().registerEvents(new net.sneakycharactermanager.paper.listeners.DeadCharacterListener(), this);
 		getServer().getPluginManager().registerEvents(new GamemodeEvents(), this);
 		getServer().getPluginManager().registerEvents(new VanishEvents(), this);
 		getServer().getPluginManager().registerEvents(new TeleportEvents(), this);

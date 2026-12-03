@@ -46,6 +46,7 @@ public final class CharacterOptionsMenu implements Listener {
      */
     static String refusal(Player player, Character character, boolean race) {
         String what = race ? "its race" : "its title or pronouns";
+        if (DeadCharacters.isDead(character.getCharacterUUID())) return "This character is dead.";
         if (player == null) return "Only the owner can change " + what + ".";
         if (!character.getKey().owner().equals(player.getUniqueId())) return "Only the owner can change " + what + ".";
         if (!Character.isWearing(player, character.getKey())) return "Play this character to change " + what + ".";

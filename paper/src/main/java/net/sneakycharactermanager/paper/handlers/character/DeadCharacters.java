@@ -1,0 +1,175 @@
+package net.sneakycharactermanager.paper.handlers.character;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Level;
+
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import net.sneakycharactermanager.paper.SneakyCharacterManager;
+
+/**
+ * Dead and Killable characters. A Killable character that dies becomes Dead: it can't be loaded (the owner is put on
+ * their Jimmy), /char shows it as DEAD, and only Monica Rupert's Lifenote (SneakySDG {@code /lifenoterevive}) or
+ * {@code /charadmin revive} brings it back. Its revive cost (Monica's money-vision worth, in doom clock seconds) is
+ * locked in when it dies.
+ *
+ * <p>Runtime data on this server, keyed by character ID: {@code dead-characters.yml} (SneakySDG and SneakyMobile read
+ * it, so its format is a contract: see {@link #serialize}) and {@code killable-characters.txt}, one ID per line.
+ */
+public final class DeadCharacters {
+
+    /** One dead character, as SneakySDG and SneakyMobile read it. */
+    public record Entry(String characterId, UUID owner, String name, String skin, boolean slim, String texture,
+                        String signature, long cost, long died) {}
+
+    private static final Map<String, Entry> dead = Collections.synchronizedMap(new LinkedHashMap<>());
+    private static final Set<String> killable = Collections.synchronizedSet(new LinkedHashSet<>());
+
+    private DeadCharacters() {}
+
+    /** Reads both files (plugin enable, main thread; they are small). */
+    public static void load() {
+        SneakyCharacterManager plugin = SneakyCharacterManager.getInstance();
+        dead.clear();
+        killable.clear();
+        try {
+            Path d = deadFile();
+            if (Files.exists(d)) dead.putAll(parse(Files.readString(d)));
+            Path k = killableFile();
+            if (Files.exists(k)) killable.addAll(parseIds(Files.readString(k)));
+        } catch (IOException | InvalidConfigurationException | RuntimeException failure) {
+            plugin.getLogger().log(Level.SEVERE, "Couldn't read the dead/killable character files", failure);
+        }
+    }
+
+    public static boolean isDead(String characterId) {
+        return characterId != null && dead.containsKey(characterId);
+    }
+
+    public static Entry get(String characterId) {
+        return characterId == null ? null : dead.get(characterId);
+    }
+
+    public static List<Entry> list() {
+        synchronized (dead) {
+            return List.copyOf(dead.values());
+        }
+    }
+
+    public static boolean isKillable(String characterId) {
+        return characterId != null && killable.contains(characterId);
+    }
+
+    public static void setKillable(String characterId, boolean on) {
+        boolean changed = on ? killable.add(characterId) : killable.remove(characterId);
+        if (changed) saveKillable();
+    }
+
+    /** Marks a character Dead (it stops being Killable). */
+    public static void markDead(Entry entry) {
+        dead.put(entry.characterId(), entry);
+        if (killable.remove(entry.characterId())) saveKillable();
+        saveDead();
+    }
+
+    /** Clears Dead; false if it wasn't dead. */
+    public static boolean revive(String characterId) {
+        if (characterId == null || dead.remove(characterId) == null) return false;
+        saveDead();
+        return true;
+    }
+
+    /** The cost to revive for a money-vision worth: whole doom clock seconds, at least 1. */
+    public static long cost(String networth) {
+        if (networth == null) return 1;
+        String digits = networth.trim().replace(",", "");
+        try {
+            double v = Double.parseDouble(digits);
+            if (Double.isNaN(v) || v < 1) return 1;
+            return v >= Long.MAX_VALUE ? Long.MAX_VALUE : Math.round(v);
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    static Map<String, Entry> parse(String yaml) throws InvalidConfigurationException {
+        YamlConfiguration y = new YamlConfiguration();
+        y.loadFromString(yaml);
+        Map<String, Entry> out = new LinkedHashMap<>();
+        for (String id : y.getKeys(false)) {
+            ConfigurationSection s = y.getConfigurationSection(id);
+            if (s == null) continue;
+            UUID owner;
+            try {
+                owner = UUID.fromString(s.getString("owner", ""));
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            out.put(id, new Entry(id, owner, s.getString("name", ""), s.getString("skin", ""), s.getBoolean("slim"),
+                    s.getString("texture", ""), s.getString("signature", ""), Math.max(1, s.getLong("cost", 1)),
+                    s.getLong("died")));
+        }
+        return out;
+    }
+
+    /** The {@code dead-characters.yml} format (see the class comment). */
+    static String serialize(List<Entry> entries) {
+        YamlConfiguration y = new YamlConfiguration();
+        y.options().setHeader(List.of("Dead characters (SneakyCharacterManager runtime data; SneakySDG and SneakyMobile read it).",
+                "cost: doom clock seconds to revive, locked in at death."));
+        for (Entry e : entries) {
+            ConfigurationSection s = y.createSection(e.characterId());
+            s.set("owner", e.owner().toString());
+            s.set("name", e.name());
+            s.set("skin", e.skin() == null ? "" : e.skin());
+            s.set("slim", e.slim());
+            s.set("texture", e.texture() == null ? "" : e.texture());
+            s.set("signature", e.signature() == null ? "" : e.signature());
+            s.set("cost", e.cost());
+            s.set("died", e.died());
+        }
+        return y.saveToString();
+    }
+
+    static List<String> parseIds(String content) {
+        List<String> ids = new ArrayList<>();
+        for (String line : content.split("\\R")) {
+            String id = line.trim();
+            if (!id.isEmpty() && !ids.contains(id)) ids.add(id);
+        }
+        return ids;
+    }
+
+    private static void saveDead() {
+        SneakyCharacterManager.getInstance().writeFile(deadFile(), serialize(list()));
+    }
+
+    private static void saveKillable() {
+        List<String> ids;
+        synchronized (killable) {
+            ids = List.copyOf(killable);
+        }
+        SneakyCharacterManager.getInstance().writeFile(killableFile(), ids.isEmpty() ? "" : String.join("\n", ids) + "\n");
+    }
+
+    private static Path deadFile() {
+        return new File(SneakyCharacterManager.getInstance().getDataFolder(), "dead-characters.yml").toPath().toAbsolutePath();
+    }
+
+    private static Path killableFile() {
+        return new File(SneakyCharacterManager.getInstance().getDataFolder(), "killable-characters.txt").toPath().toAbsolutePath();
+    }
+}

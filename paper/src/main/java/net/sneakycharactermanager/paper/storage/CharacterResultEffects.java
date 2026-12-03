@@ -81,6 +81,10 @@ public final class CharacterResultEffects {
     /** The character-lock check for an owner picking their own character; tells them if it fails. */
     static boolean canLoad(Player player, String characterId) {
         if (Character.canPlayerLoadCharacter(player, characterId)) return true;
+        if (net.sneakycharactermanager.paper.handlers.character.DeadCharacters.isDead(characterId)) {
+            player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4That character is dead. Only Monica can bring them back."));
+            return false;
+        }
         player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4You cannot access this character right now."));
         return false;
     }

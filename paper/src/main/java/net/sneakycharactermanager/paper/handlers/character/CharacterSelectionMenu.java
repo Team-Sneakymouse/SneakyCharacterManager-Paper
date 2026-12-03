@@ -69,6 +69,7 @@ public class CharacterSelectionMenu implements Listener {
     private static final int COLOR_GOLD = 0xFFD36B;
     private static final int COLOR_INK = 0x342314;
     private static final int COLOR_PALE = 0xC8C8C8;
+    private static final int COLOR_RED = 0xFF3B30;
     /** SneakyItems' mouse glyphs (font lom:default, which the default font includes), as magic items write them. */
     static final String LEFT_CLICK = "&f\uE000 ";
     static final String RIGHT_CLICK = "&f\uE001 ";
@@ -132,7 +133,7 @@ public class CharacterSelectionMenu implements Listener {
         /** The character heads' tooltip lines. */
         protected List<String> characterHints(Character character) {
             List<String> lines = new ArrayList<>();
-            lines.add(LEFT_CLICK + "&7Show, again to play.");
+            lines.add(LEFT_CLICK + (DeadCharacters.isDead(character.getCharacterUUID()) ? "&7Show." : "&7Show, again to play."));
             if (character.isJimmy()) {
                 lines.add("&8Everyone has a Jimmy. He stays first,");
                 lines.add("&8keeps his name and skin, and needs no slot.");
@@ -297,7 +298,8 @@ public class CharacterSelectionMenu implements Listener {
             if (c == null) return;
             CharacterPanel p = panel(c);
 
-            ItemStack portrait = head(c, "charmenu_portrait");
+            boolean dead = DeadCharacters.isDead(c.getCharacterUUID());
+            ItemStack portrait = head(c, dead ? "charmenu_portrait_dead" : "charmenu_portrait");
             portrait.editMeta(m -> m.displayName(TextUtility.INSTANCE.convertToComponent("&e" + c.getName())));
             String hat = p.hatNow();
             if (hat != null) portrait.setData(DataComponentTypes.CUSTOM_MODEL_DATA,
@@ -314,8 +316,9 @@ public class CharacterSelectionMenu implements Listener {
                 for (int col = 3; col < 9; col++) setFake(6 + row, col, hover);
             }
 
-            ItemStack play = MenuItems.button(playLabel(c), List.of(LEFT_CLICK + (isAdmin() ? "&7Open this character's inventory."
-                    : "&7Load " + c.getNameUnformatted() + ".")));
+            ItemStack play = MenuItems.button(playLabel(c), dead && !isAdmin()
+                    ? List.of("&7Dead. Only Monica Rupert can bring them back.")
+                    : List.of(LEFT_CLICK + (isAdmin() ? "&7Open this character's inventory." : "&7Load " + c.getNameUnformatted() + ".")));
             for (int col = 0; col < 3; col++) setFake(9, col, play);
 
             // race: only the race (title and pronouns are on the identity button)
@@ -353,6 +356,7 @@ public class CharacterSelectionMenu implements Listener {
 
         private String playLabel(Character c) {
             if (isAdmin()) return "&e&lInventory";
+            if (DeadCharacters.isDead(c.getCharacterUUID())) return "&4&lDEAD";
             if (this.player != null && Character.isWearing(this.player, c.getKey())) return "&7Playing";
             return "&a&lPlay";
         }
@@ -366,7 +370,8 @@ public class CharacterSelectionMenu implements Listener {
         private Component title() {
             Character c = selectedCharacter();
             CharacterPanel p = c == null ? null : panel(c);
-            int look = p == null ? 0 : MenuRaces.look(p.race);
+            boolean dead = c != null && DeadCharacters.isDead(c.getCharacterUUID());
+            int look = dead ? MenuRaces.DEAD : p == null ? 0 : MenuRaces.look(p.race);
             MenuText t = new MenuText().screen(look);
             int frame = selectedSlot();
             if (frame >= 0) t.frame(frame / 9, frame % 9);
@@ -383,7 +388,7 @@ public class CharacterSelectionMenu implements Listener {
             }
             String pronouns = CharacterPanel.pronouns(c.getGender());
             int nameMax = 104 - (pronouns.isEmpty() ? 0 : MenuText.width(pronouns) + 4);
-            t.text(64, 128, MenuText.fit(strip(c.getNameUnformatted()), nameMax), COLOR_GOLD);
+            t.text(64, 128, MenuText.fit(strip(c.getNameUnformatted()), nameMax), dead ? COLOR_RED : COLOR_GOLD);
             if (!pronouns.isEmpty()) t.right(168, 128, pronouns, COLOR_PALE);
 
             int ink = MenuRaces.ink(look), label = MenuRaces.label(look);
@@ -392,9 +397,9 @@ public class CharacterSelectionMenu implements Listener {
             coinLine(t, 1, "Silver", b, b == null ? 0 : b.silver(), ink, label);
             coinLine(t, 2, "Gold", b, b == null ? 0 : b.gold(), ink, label);
 
-            String play = isAdmin() ? "INVENTORY"
+            String play = isAdmin() ? "INVENTORY" : dead ? "DEAD"
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
-            t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : 0xFFFFFF);
+            t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : play.equals("DEAD") ? COLOR_RED : 0xFFFFFF);
 
             // hotbar: race and identity are icons (the art); play time after the clock
             String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
@@ -436,6 +441,15 @@ public class CharacterSelectionMenu implements Listener {
         }
 
         private boolean addItem(Inventory inventory, Character character, int index) {
+            if (DeadCharacters.isDead(character.getCharacterUUID())) {
+                List<String> lore = new ArrayList<>();
+                lore.add("&cDead. Only Monica Rupert can bring them back.");
+                lore.addAll(characterHints(character));
+                ItemStack dead = MenuItems.icon("dead", "&4" + character.getNameUnformatted() + " &c(DEAD)", lore);
+                dead.editMeta(m -> m.getPersistentDataContainer().set(characterKey, PersistentDataType.STRING, character.getCharacterUUID()));
+                inventory.setItem(index, dead);
+                return true;
+            }
             if (this.getClass().equals(CharacterMenuHolder.class) && this.player != null && !Character.canPlayerLoadCharacter(player, character.getCharacterUUID())) {
                 ItemStack skeletonHead = new ItemStack(Material.SKELETON_SKULL);
                 ItemMeta meta = skeletonHead.getItemMeta();
@@ -598,6 +612,10 @@ public class CharacterSelectionMenu implements Listener {
             if (characterUUID == null || this.player == null) return;
             if (Character.isWearing(this.player, CharacterKey.of(playerUUID, characterUUID))) {
                 this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aYou are already playing that character."));
+                return;
+            }
+            if (DeadCharacters.isDead(characterUUID)) {
+                this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4That character is dead. Only Monica Rupert can bring them back."));
                 return;
             }
             if (!Character.canPlayerLoadCharacter(player, characterUUID)) return;
