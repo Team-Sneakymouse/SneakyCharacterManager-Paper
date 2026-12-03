@@ -119,8 +119,149 @@ INV_Y = 139
 HOTBAR_Y = 197
 
 
-def screen():
-    """The whole 176 x 222 screen, drawn under everything by the title (font lom:charmenu/art)."""
+# ---------------------------------------------------------------- race looks (SneakyHud's HUD textures)
+# Must match MenuText.RACES / CharacterSelectionMenu. The bottom panel takes the look of the race's SneakyHud party panel
+# (party/panel.png, 9-sliced) and hotbar frame; believers' HUD lives in the "ageless" folder.
+RACES = ["ageless", "centaur", "dragon", "dwarf", "elf", "fae", "giant", "gnome", "kobold", "ogre", "turtle", "wildborne"]
+HUD_TEX = "mythichud/source-pack/assets/mythichud/textures/assets/sneakyhud"
+HUD_ROOT = None  # set by write_pack / mockup: the craftengine-resources root
+
+
+def _hud(race, rel):
+    return Image.open(Path(HUD_ROOT) / HUD_TEX / race / rel).convert("RGBA")
+
+
+def _lum(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def _mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _common(im, box):
+    """The most common opaque colour in box."""
+    counts = {}
+    for c in im.crop(box).get_flattened_data():
+        if c[3] == 255:
+            counts[c[:3]] = counts.get(c[:3], 0) + 1
+    return max(counts, key=counts.get)
+
+
+def race_style(race):
+    """Colours and source images for one race's panel, from its HUD textures."""
+    panel_im = _hud(race, "party/panel.png")
+    hot = _hud(race, "hotbar/frame.png")
+    page = _common(panel_im, (6, 6, 104, 34))
+    edge = panel_im.getpixel((0, 20))[:3]
+    accent = _common(hot, (24, 2, 218, 4))          # the hotbar's cell lines
+    dark = _lum(page) < 110
+    strip = _mix(page, (255, 255, 255), 0.14) if dark else _mix(page, (0, 0, 0), 0.14)
+    light_text = _lum(strip) < 120               # ink by the strip the text sits on
+    ink = (248, 244, 232) if light_text else (30, 22, 14)
+    label = _mix(accent, (255, 255, 255), 0.35) if light_text else _mix(accent, (0, 0, 0), 0.45)
+    if abs(_lum(label) - _lum(strip)) < 110:
+        label = _mix(ink, strip, 0.25)
+    try:
+        icon_im = _hud(race, "icon/power.png")
+    except FileNotFoundError:
+        icon_im = _hud(race, "icon/runepower.png")
+    return {"panel": panel_im, "page": page, "edge": edge, "accent": accent, "strip": strip, "ink": ink,
+            "label": label, "well": (_mix(edge, (0, 0, 0), 0.2), _mix(page, (0, 0, 0), 0.35), _mix(accent, page, 0.3)),
+            "icon": icon_im}
+
+
+DEFAULT_STYLE = {"panel": None, "page": BG, "edge": FRAME_DARK, "accent": GOLD_DARK, "strip": BG_DARK,
+                 "ink": (52, 35, 20), "label": (122, 90, 56), "well": (WELL_DARK, WELL, WELL_LIGHT), "icon": None}
+
+
+def nine_slice(src, w, h, c=5):
+    """src stretched to w x h keeping its c px border; the middle is tiled, not stretched."""
+    out = Image.new("RGBA", (w, h))
+    sw, sh = src.size
+    mid = src.crop((c, c, sw - c, sh - c))
+    for y in range(c, h - c, mid.height):
+        for x in range(c, w - c, mid.width):
+            out.paste(mid, (x, y))
+    top, bot = src.crop((c, 0, sw - c, c)), src.crop((c, sh - c, sw - c, sh))
+    left, right = src.crop((0, c, c, sh - c)), src.crop((sw - c, c, sw, sh - c))
+    for x in range(c, w - c, top.width):
+        out.paste(top, (x, 0))
+        out.paste(bot, (x, h - c))
+    for y in range(c, h - c, left.height):
+        out.paste(left, (0, y))
+        out.paste(right, (w - c, y))
+    out.paste(src.crop((0, 0, c, c)), (0, 0))
+    out.paste(src.crop((sw - c, 0, sw, c)), (w - c, 0))
+    out.paste(src.crop((0, sh - c, c, sh)), (0, h - c))
+    out.paste(src.crop((sw - c, sh - c, sw, sh)), (w - c, h - c))
+    return out
+
+
+def swell(d, x, y, s):
+    """well() in a style's colours."""
+    dark, mid, light = s["well"]
+    rect(d, x, y, x + 17, y + 17, mid)
+    rect(d, x, y, x + 16, y, dark)
+    rect(d, x, y, x, y + 16, dark)
+    rect(d, x + 1, y + 17, x + 17, y + 17, light)
+    rect(d, x + 17, y + 1, x + 17, y + 17, light)
+
+
+# The panel (must match CharacterSelectionMenu.title()/fillPanel()):
+#   name band y 126..136; portrait box cols 0-2 of the player's rows; rows 6-8 right: penny / silver / gold, a coin well
+#   at col 3 and a wide strip (x 80..168) for amounts into the billions; hotbar: Play (cols 0-2), race icon well (col 3),
+#   play time strip (x 79..131, clock at 80) and level strip (x 133..168, star at 134).
+COIN_STRIP = (80, 168)
+PLAYED_STRIP = (79, 131)
+LEVEL_STRIP = (133, 168)
+
+
+def draw_panel(im, s):
+    d = ImageDraw.Draw(im)
+    if s["panel"] is not None:
+        solid = Image.new("RGBA", (W, 97), s["page"] + (255,))
+        solid.alpha_composite(nine_slice(s["panel"], W, 97))
+        im.paste(solid, (0, 125))
+    else:
+        rect(d, 4, 125, W - 5, 125, FRAME_LIGHT)   # seam with the chest
+    rect(d, 4, 126, W - 5, 136, BAND)          # name band; the client's "Inventory" label (y 128) vanishes in it
+    rect(d, 4, 137, W - 5, 137, s["accent"])
+    # portrait box over the slots of cols 0-2, rows 6-8 (x 7..60, y 138..191)
+    y0 = INV_Y - 1
+    box = _mix(s["page"], (0, 0, 0), 0.25)
+    rect(d, 6, y0, 61, y0 + 54, s["well"][0])
+    rect(d, 7, y0 + 1, 60, y0 + 53, box)
+    rect(d, 8, y0 + 2, 59, y0 + 52, _mix(box, (255, 255, 255), 0.12))
+    rect(d, 8, y0 + 44, 59, y0 + 52, box)  # floor
+    # coin rows
+    for i, kind in enumerate(("penny", "silver", "gold")):
+        y = y0 + 18 * i
+        swell(d, 61, y, s)
+        coin(d, 62, y + 1, kind)
+        rect(d, COIN_STRIP[0], y + 1, COIN_STRIP[1], y + 16, s["strip"])
+    rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, s["accent"])  # divider above the hotbar
+    # Play button over the hotbar's cols 0-2
+    y = HOTBAR_Y - 1
+    rect(d, 7, y, 60, y + 17, GREEN_DARK)
+    rect(d, 8, y + 1, 59, y + 16, GREEN)
+    rect(d, 8, y + 1, 59, y + 1, GREEN_LIGHT)
+    rect(d, 8, y + 1, 8, y + 16, GREEN_LIGHT)
+    # race / played / level: art only (the hotbar row shows in the HUD too, so nothing visible may be an item there)
+    swell(d, 61, y, s)
+    if s["icon"] is not None:
+        ic = s["icon"]
+        im.alpha_composite(ic, (62 + (16 - ic.width) // 2, HOTBAR_Y + (16 - ic.height) // 2))
+    else:
+        im.alpha_composite(icon(*ICONS["race"]), (62, HOTBAR_Y))
+    rect(d, PLAYED_STRIP[0], y + 1, PLAYED_STRIP[1], y + 16, s["strip"])
+    im.alpha_composite(icon(*ICONS["playtime"]), (PLAYED_STRIP[0] + 1, HOTBAR_Y))
+    rect(d, LEVEL_STRIP[0], y + 1, LEVEL_STRIP[1], y + 16, s["strip"])
+    im.alpha_composite(icon(*ICONS["level"]), (LEVEL_STRIP[0] + 1, HOTBAR_Y))
+
+
+def screen(race=None):
+    """The whole 176 x 222 screen, drawn under everything by the title (font lom:charmenu/art); race: its panel look."""
     im = Image.new("RGBA", (W, 222))
     d = ImageDraw.Draw(im)
     frame(d, W, 222)
@@ -135,33 +276,7 @@ def screen():
     well(d, 7 + 18, 107)
     well(d, 7 + 18 * 8, 107)
     rect(d, 46, 110, 135, 121, BG_DARK)
-    # the player's inventory part
-    rect(d, 4, 125, W - 5, 125, FRAME_LIGHT)   # seam with the chest
-    rect(d, 4, 126, W - 5, 136, BAND)          # name band; the client's "Inventory" label (y 128) vanishes in it
-    rect(d, 4, 137, W - 5, 137, GOLD_DARK)
-    # portrait box over the slots of cols 0-2, rows 6-8 (x 7..60, y 138..191)
-    y0 = INV_Y - 1
-    rect(d, 6, y0, 61, y0 + 54, FRAME_DARK)
-    rect(d, 7, y0 + 1, 60, y0 + 53, (120, 96, 66))
-    rect(d, 8, y0 + 2, 59, y0 + 52, (156, 128, 90))
-    rect(d, 8, y0 + 44, 59, y0 + 52, (138, 112, 78))  # floor
-    # stat rows: icon wells (col 3) and text strips
-    for i in range(3):
-        y = y0 + 18 * i
-        well(d, 61, y)
-        rect(d, 80, y + 1, 168, y + 16, BG_DARK)
-    rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, FRAME_LIGHT)  # divider above the hotbar
-    # Play button over the hotbar's cols 0-2
-    y = HOTBAR_Y - 1
-    rect(d, 7, y, 60, y + 17, GREEN_DARK)
-    rect(d, 8, y + 1, 59, y + 16, GREEN)
-    rect(d, 8, y + 1, 59, y + 1, GREEN_LIGHT)
-    rect(d, 8, y + 1, 8, y + 16, GREEN_LIGHT)
-    # coins in the art (the hotbar row shows in the HUD too, so no coin items there): wells at cols 3, 5, 7
-    for c, kind in zip((3, 5, 7), ("penny", "silver", "gold")):
-        well(d, 7 + 18 * c, y)
-        coin(d, 8 + 18 * c, HOTBAR_Y, kind)
-        rect(d, 7 + 18 * c + 18, y + 1, 7 + 18 * c + 34, y + 16, BG_DARK)
+    draw_panel(im, DEFAULT_STYLE if race is None else race_style(race))
     return im
 
 
@@ -212,23 +327,23 @@ ICONS = {
         ".kbbbbbbbbbbbbk.",
         ".kkkkkkkkkkkkkk.",
         "................"], {"k": (52, 35, 20), "s": (230, 180, 140), "e": (40, 40, 60), "m": (170, 90, 80), "b": (70, 110, 170)}),
-    "occupation": ([
+    "level": ([
         "................",
-        "...kkkkkkkk.....",
-        "..kgggggggggk...",
-        "..kgGGGGGGggk...",
-        "..kkkkwwkkkkk...",
-        "......kwk.......",
-        "......kwk.......",
-        "......kwk.......",
-        "......kwk.......",
-        "......kwk.......",
-        "......kwk.......",
-        "......kwk.......",
-        "......kwk.......",
-        "......kkk.......",
-        "................",
-        "................"], {"k": (52, 35, 20), "g": (150, 150, 160), "G": (210, 210, 220), "w": (150, 100, 55)}),
+        ".......kk.......",
+        "......kyyk......",
+        "......kyyk......",
+        ".....kyyyyk.....",
+        "kkkkkkyyyykkkkkk",
+        "kyyyyyyyyyyyyyyk",
+        ".kyyyyyyyyyyyyk.",
+        "..kyyyyyyyyyyk..",
+        "...kyyyyyyyyk...",
+        "...kyyyyyyyyk...",
+        "..kyyyykkyyyyk..",
+        "..kyyykk.kyyyk..",
+        ".kyyykk...kyyyk.",
+        ".kkkk......kkkk.",
+        "................"], {"k": (52, 35, 20), "y": (255, 211, 107)}),
     "playtime": ([
         "................",
         ".....kkkkkk.....",
@@ -307,6 +422,8 @@ def art_model(tex, y0, y1, ty):
 
 
 def write_pack(root):
+    global HUD_ROOT
+    HUD_ROOT = root
     lom = Path(root) / "resources/dev/resourcepack/assets/lom"
     tex = lom / "textures/item/charmenu"
     (tex / "icon").mkdir(parents=True, exist_ok=True)
@@ -332,9 +449,10 @@ def write_pack(root):
     # The head special renders off-centre in this client: in game (2026-11-30) translation [0, 9, 0] put the head's
     # centre at container (0, 187), 34 px left and 22 px below the slot centre (34, 165). The GUI translation is in GUI
     # px, applied before rotation and scale, so [34, 31, 0] moves the head onto the slot centre (the box's middle).
+    # y 45 showed the back of the head (2026-12-03): this base faces the other way, so 225 turns the face to the viewer.
     jdump(models / "portrait.json", {
         "parent": "minecraft:block/template_skull",
-        "display": {"gui": {"rotation": [30, 45, 0], "translation": [34, 31, 0], "scale": [3, 3, 3]}},
+        "display": {"gui": {"rotation": [30, 225, 0], "translation": [34, 31, 0], "scale": [3, 3, 3]}},
     })
     for name in ICONS:
         jdump(models / "icon" / f"{name}.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"lom:item/charmenu/icon/{name}"}})
@@ -358,6 +476,19 @@ def write_pack(root):
 ART_BASE = 0xE200     # screen tiles: code = ART_BASE + row * 6 + col
 FRAME_BASE = 0xE240   # selected-slot frame, one code per character row 0..4
 TILE = 128            # texels (32 GUI px); the client's font atlas pages are 256 px
+RACE_BASE = 0xE300    # per-race panel tiles (screen rows 3..6): code = RACE_BASE + race * 0x20 + (row - 3) * 6 + col
+RACE_FIRST_ROW = 3
+
+
+def _tiles(art):
+    cols = (art.width + TILE - 1) // TILE
+    rows = (art.height + TILE - 1) // TILE
+    assert (cols, rows) == (6, 7), (cols, rows)
+    for r in range(rows):
+        for c in range(cols):
+            tile = art.crop((c * TILE, r * TILE, min((c + 1) * TILE, art.width), min((r + 1) * TILE, art.height)))
+            assert tile.getchannel("A").getextrema()[0] == 255, "the art must be opaque: MenuText assumes full-width advances"
+            yield r, c, tile
 
 
 def write_font(lom):
@@ -367,19 +498,24 @@ def write_font(lom):
     tex.mkdir(parents=True, exist_ok=True)
     for old in tex.glob("*.png"):
         old.unlink()
-    art = big(screen())
     providers = []
-    cols = (art.width + TILE - 1) // TILE
-    rows = (art.height + TILE - 1) // TILE
-    assert (cols, rows) == (6, 7), (cols, rows)
-    for r in range(rows):
-        for c in range(cols):
-            tile = art.crop((c * TILE, r * TILE, min((c + 1) * TILE, art.width), min((r + 1) * TILE, art.height)))
-            assert tile.getchannel("A").getextrema()[0] == 255, "the art must be opaque: MenuText assumes full-width advances"
-            name = f"art_{c}_{r}.png"
+    for r, c, tile in _tiles(big(screen())):
+        name = f"art_{c}_{r}.png"
+        tile.save(tex / name)
+        providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
+                          "ascent": 13 - r * TILE // SCALE, "chars": [chr(ART_BASE + r * 6 + c)]})
+    for i, race in enumerate(RACES):
+        (tex / race).mkdir(exist_ok=True)
+        for old in (tex / race).glob("*.png"):
+            old.unlink()
+        for r, c, tile in _tiles(big(screen(race))):
+            if r < RACE_FIRST_ROW:
+                continue
+            name = f"{race}/art_{c}_{r}.png"
             tile.save(tex / name)
             providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
-                              "ascent": 13 - r * TILE // SCALE, "chars": [chr(ART_BASE + r * cols + c)]})
+                              "ascent": 13 - r * TILE // SCALE,
+                              "chars": [chr(RACE_BASE + i * 0x20 + (r - RACE_FIRST_ROW) * 6 + c)]})
     big(highlight()).save(tex / "frame.png")
     for r in range(5):
         providers.append({"type": "bitmap", "file": "lom:font/charmenu/frame.png", "height": 18,
@@ -421,51 +557,96 @@ def face(skin_path, size=16):
     return f.resize((size, size), Image.NEAREST)
 
 
-def mockup(pack, out):
-    draw0, width = font_drawer(pack)
-    texts = []
+def _hex(c):
+    return "0x%02X%02X%02X" % c
 
-    def draw(_img, x, y, t, color):
-        texts.append((x, y, t, color))
-    shot = screen()
+
+def write_java():
+    """menu/MenuRaces.java: the races with a panel look, in font order, and their text colours."""
+    rows = [DEFAULT_STYLE] + [race_style(r) for r in RACES]
+    names = ", ".join(f'"{r}"' for r in RACES)
+    ink = ", ".join(_hex(s["ink"]) for s in rows)
+    label = ", ".join(_hex(s["label"]) for s in rows)
+    out = Path(__file__).resolve().parents[2] / "paper/src/main/java/net/sneakycharactermanager/paper/handlers/character/menu/MenuRaces.java"
+    out.write_text(f"""package net.sneakycharactermanager.paper.handlers.character.menu;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * GENERATED by tools/char_menu/make_art.py: do not edit. The races whose /char panel takes their SneakyHud look (font
+ * lom:charmenu/art, codes MenuText.RACE_BASE + index * 0x20), and the panel's text colours per look (0: no race).
+ */
+public final class MenuRaces {{
+
+    private MenuRaces() {{}}
+
+    /** Font order. Believers' HUD is called "ageless". */
+    public static final List<String> RACES = List.of({names});
+    private static final int[] INK = {{{ink}}};
+    private static final int[] LABEL = {{{label}}};
+
+    /** 1 + the race's index, or 0 (the default look) for no race or one without a HUD of its own. */
+    public static int look(String race) {{
+        if (race == null) return 0;
+        String r = race.toLowerCase(Locale.ROOT).trim();
+        if (r.equals("believer")) r = "ageless";
+        return RACES.indexOf(r) + 1;
+    }}
+
+    public static int ink(int look) {{
+        return INK[look];
+    }}
+
+    public static int label(int look) {{
+        return LABEL[look];
+    }}
+}}
+""", encoding="utf-8", newline=chr(10))
+
+
+def mockup(pack, out):
+    """Every look side by side, with sample text where CharacterSelectionMenu.title() draws it."""
+    global HUD_ROOT
+    HUD_ROOT = pack
+    draw0, width = font_drawer(pack)
+    looks = [None] + RACES
     skins = sorted(Path(__file__).resolve().parents[4].joinpath("knowledge/world/reference/npc-skins").glob("*.png"))[:6]
-    for i, sk in enumerate(skins):
-        x, y = 8 + 18 * (i + 1), 18
-        if i == 2:
-            shot.alpha_composite(highlight(), (x - 1, y - 1))
-        shot.alpha_composite(face(sk), (x, y))
-    for i in range(len(skins) + 1, len(skins) + 3):
-        shot.alpha_composite(icon(*ICONS["create"]), (8 + 18 * i, 18))
-    shot.alpha_composite(icon(*ICONS["next"]), (8 + 18 * 8, 108))
-    screen_ = shot
-    draw(screen_, 8, 6, "Characters", GOLD)
-    draw(screen_, 88 - width("Page 1/2") // 2, 112, "Page 1/2", (59, 38, 20))
-    # panel (same positions as CharacterSelectionMenu.title())
-    sel = skins[2]
-    screen_.alpha_composite(face(sel, 40), (14, 145))
-    draw(screen_, 64, 128, "Mr Chapeau", GOLD)
-    draw(screen_, 168 - width("he/him"), 128, "he/him", (200, 200, 200))
-    rows = [("race", "Race", "Gnome", "the Dapper"), ("occupation", "Occupation", "Haberdasher", "Lv 312"),
-            ("playtime", "Played", "12h 34m", "**")]
-    for i, (ic, label, value, extra) in enumerate(rows):
-        y = INV_Y + 18 * i
-        screen_.alpha_composite(icon(*ICONS[ic]), (62, y))
-        draw(screen_, 82, y + 1, label, (122, 90, 56))
-        draw(screen_, 167 - width(extra), y + 1, extra, (176, 48, 42) if extra == "**" else (122, 90, 56))
-        draw(screen_, 82, y + 9, value, (52, 35, 20))
-    draw(screen_, 34 - width("PLAY") // 2, HOTBAR_Y + 4, "PLAY", (255, 255, 255))
-    for c, n in zip((3, 5, 7), ("37", "4", "1")):
-        draw(screen_, 8 + 18 * c + 18, HOTBAR_Y + 5, n, (52, 35, 20))
-    out_img = Image.new("RGBA", (W + 16, 222 + 16), (24, 24, 28, 255))
-    out_img.alpha_composite(screen_, (8, 8))
-    out_img = out_img.resize((out_img.width * 4, out_img.height * 4), Image.NEAREST)
-    for x, y, t, color in texts:
-        draw0(out_img, x + 8, y + 8, t, color)
+    cols = 5
+    sheet_rows = (len(looks) + cols - 1) // cols
+    big_img = Image.new("RGBA", ((W + 8) * cols * 4 + 32, (222 + 8) * sheet_rows * 4 + 32), (24, 24, 28, 255))
+    for n, race in enumerate(looks):
+        s = DEFAULT_STYLE if race is None else race_style(race)
+        texts = []
+        shot = screen(race)
+        for i, sk in enumerate(skins):
+            x, y = 8 + 18 * (i + 1), 18
+            if i == 2:
+                shot.alpha_composite(highlight(), (x - 1, y - 1))
+            shot.alpha_composite(face(sk), (x, y))
+        shot.alpha_composite(icon(*ICONS["next"]), (8 + 18 * 8, 108))
+        texts.append((8, 6, "Characters", GOLD))
+        texts.append((88 - width("Page 1/2") // 2, 112, "Page 1/2", (59, 38, 20)))
+        shot.alpha_composite(face(skins[2], 40), (14, 145))
+        texts.append((64, 128, race or "no race", GOLD))
+        texts.append((168 - width("he/him"), 128, "he/him", (200, 200, 200)))
+        for i, (lab, amt) in enumerate((("Pennies", "1,234,567,890"), ("Silver", "48,213"), ("Gold", "7"))):
+            y = INV_Y + 18 * i + 4
+            texts.append((82, y, lab, s["label"]))
+            texts.append((167 - width(amt), y, amt, s["ink"]))
+        texts.append((34 - width("PLAY") // 2, HOTBAR_Y + 4, "PLAY", (255, 255, 255)))
+        texts.append((PLAYED_STRIP[0] + 19, HOTBAR_Y + 4, "12h 34m", s["ink"]))
+        texts.append((LEVEL_STRIP[1] - 1 - width("312"), HOTBAR_Y + 4, "312", s["ink"]))
+        ox, oy = 16 + (n % cols) * (W + 8) * 4, 16 + (n // cols) * (222 + 8) * 4
+        big_img.alpha_composite(big(shot), (ox, oy))
+        for x, y, t, color in texts:
+            draw0(big_img, x + ox // 4, y + oy // 4, t, color)
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    out_img.save(out)
+    big_img.save(out)
 
 
 if __name__ == "__main__":
     write_pack(sys.argv[1])
+    write_java()
     if len(sys.argv) > 2:
         mockup(sys.argv[1], sys.argv[2])

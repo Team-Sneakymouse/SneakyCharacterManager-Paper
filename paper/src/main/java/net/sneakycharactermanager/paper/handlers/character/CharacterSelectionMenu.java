@@ -39,6 +39,7 @@ import net.sneakycharactermanager.paper.commands.CommandChar;
 import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
+import net.sneakycharactermanager.paper.handlers.character.menu.MenuRaces;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuText;
 import net.sneakycharactermanager.paper.handlers.skins.SkinApplyContext;
 import net.sneakycharactermanager.paper.handlers.skins.SkinApplyService;
@@ -64,9 +65,7 @@ public class CharacterSelectionMenu implements Listener {
     private static final int NEXT_BUTTON_SLOT = 53;
     private static final int COLOR_GOLD = 0xFFD36B;
     private static final int COLOR_INK = 0x342314;
-    private static final int COLOR_LABEL = 0x7A5A38;
     private static final int COLOR_PALE = 0xC8C8C8;
-    private static final int COLOR_WANTED = 0xB0302A;
 
     /** Masks the opener's own slots as the panel while a /char menu is open. */
     final MenuMask mask = new MenuMask(SneakyCharacterManager.getInstance());
@@ -257,7 +256,11 @@ public class CharacterSelectionMenu implements Listener {
             });
         }
 
-        /** The panel's items: portrait, stat icons, the Play button and the bank. The text is in {@link #title()}. */
+        /**
+         * The panel's items: the portrait and invisible tooltip buttons over the art (coin rows, Play, race / played /
+         * level). Everything else that's seen is art or text in {@link #title()}: the player's slots here are fakes the
+         * client may drop on a click (they'd vanish), and the hotbar row also shows in the HUD.
+         */
         private void fillPanel() {
             Character c = selectedCharacter();
             if (c == null) return;
@@ -267,40 +270,42 @@ public class CharacterSelectionMenu implements Listener {
             portrait.editMeta(m -> m.displayName(TextUtility.INSTANCE.convertToComponent("&e" + c.getName())));
             setFake(7, 1, portrait);
 
-            List<String> extra = new ArrayList<>();
-            if (!c.getTitle().isEmpty()) extra.add("&7Title: &f" + c.getTitle());
-            String pronouns = CharacterPanel.pronouns(c.getGender());
-            if (!pronouns.isEmpty()) extra.add("&7Pronouns: &f" + pronouns);
-            stat(6, "race", "&eRace", p.race == null ? "..." : p.race, extra);
-            List<String> lvl = new ArrayList<>();
-            String level = p.totalLevel();
-            if (level != null) lvl.add("&7Total level: &f" + level);
-            stat(7, "occupation", "&eOccupation", p.occupation == null ? "..." : p.occupation, lvl);
-            List<String> wanted = new ArrayList<>();
-            int stars = p.wantedStars();
-            if (stars > 0) wanted.add("&cWanted: " + "*".repeat(stars));
-            stat(8, "playtime", "&ePlayed", p.playtime == null ? "..." : Playtime.format(p.playtimeNow()), wanted);
+            BankBalances.Balance b = p.bank;
+            String note = "&8Wallet";
+            String[] coins = {"&6Pennies: &f" + amount(b, b == null ? 0 : b.penny()),
+                    "&7Silver: &f" + amount(b, b == null ? 0 : b.silver()),
+                    "&eGold: &f" + amount(b, b == null ? 0 : b.gold())};
+            for (int row = 0; row < 3; row++) {
+                ItemStack hover = MenuItems.button(coins[row], List.of(note));
+                for (int col = 3; col < 9; col++) setFake(6 + row, col, hover);
+            }
 
             ItemStack play = MenuItems.button(playLabel(c), List.of(isAdmin() ? "&7Open this character's inventory."
                     : "&7Load " + c.getNameUnformatted() + "."));
             for (int col = 0; col < 3; col++) setFake(9, col, play);
 
-            BankBalances.Balance b = p.bank;
-            String note = "&8Wallet";
-            // The hotbar row is the player's real hotbar on the client, which the HUD draws under the open menu too, so
-            // only invisible buttons go there: the coins are in the art, these just carry the tooltips.
-            for (int col = 3; col < 9; col++) {
-                String line = col < 5 ? "&6Pennies: &f" + amount(b, b == null ? 0 : b.penny())
-                        : col < 7 ? "&7Silver: &f" + amount(b, b == null ? 0 : b.silver())
-                        : "&eGold: &f" + amount(b, b == null ? 0 : b.gold());
-                setFake(9, col, MenuItems.button(line, List.of(note)));
-            }
+            List<String> race = new ArrayList<>();
+            if (!c.getTitle().isEmpty()) race.add("&7Title: &f" + c.getTitle());
+            String pronouns = CharacterPanel.pronouns(c.getGender());
+            if (!pronouns.isEmpty()) race.add("&7Pronouns: &f" + pronouns);
+            setFake(9, 3, MenuItems.button("&eRace: &f" + (p.race == null ? "..." : p.race), race));
+
+            List<String> wanted = new ArrayList<>();
+            int stars = p.wantedStars();
+            if (stars > 0) wanted.add("&cWanted: " + "*".repeat(stars));
+            ItemStack played = MenuItems.button("&ePlayed: &f" + (p.playtime == null ? "..." : Playtime.format(p.playtimeNow())), wanted);
+            for (int col = 4; col < 7; col++) setFake(9, col, played);
+
+            String level = p.totalLevel();
+            ItemStack lvl = MenuItems.button("&eTotal level: &f" + (level == null ? "-" : level),
+                    level == null ? List.of("&8Shown while the character is played.") : List.of());
+            for (int col = 7; col < 9; col++) setFake(9, col, lvl);
         }
 
         private String amount(BankBalances.Balance b, long value) {
             if (b == null) return "...";
             if (!b.known()) return "?";
-            return String.valueOf(value);
+            return String.format(Locale.ROOT, "%,d", value);
         }
 
         private String playLabel(Character c) {
@@ -309,59 +314,56 @@ public class CharacterSelectionMenu implements Listener {
             return "&a&lPlay";
         }
 
-        /** A stat row: its icon (col 3) and invisible buttons over its text, all with the value as tooltip. */
-        private void stat(int row, String icon, String label, String value, List<String> extra) {
-            List<String> lore = new ArrayList<>();
-            lore.add("&f" + value);
-            lore.addAll(extra);
-            setFake(row, 3, MenuItems.icon(icon, label, lore));
-            ItemStack hover = MenuItems.button(label, lore);
-            for (int col = 4; col < 9; col++) setFake(row, col, hover);
-        }
-
         /** row 6..8 the inventory's rows, 9 the hotbar. */
         private void setFake(int row, int col, ItemStack item) {
             this.fake[row == 9 ? 27 + col : (row - 6) * 9 + col] = item;
         }
 
-        /** The title: the header, page text and every panel line, in the pack's line fonts. */
+        /** The title: the screen art (the panel in the race's look), the header, page text and every panel line. */
         private Component title() {
-            MenuText t = new MenuText().screen();
+            Character c = selectedCharacter();
+            CharacterPanel p = c == null ? null : panel(c);
+            int look = p == null ? 0 : MenuRaces.look(p.race);
+            MenuText t = new MenuText().screen(look);
             int frame = selectedSlot();
             if (frame >= 0) t.frame(frame / 9, frame % 9);
             t.text(8, 6, isAdmin() ? "Characters (admin)" : "Characters", COLOR_GOLD);
             int pages = pages();
             if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, COLOR_INK);
-            Character c = selectedCharacter();
             if (c == null) {
                 if (updated || !allCharacters.isEmpty()) return t.build();
                 return t.center(88, 112, "Loading...", COLOR_INK).build();
             }
-            CharacterPanel p = panel(c);
             String pronouns = CharacterPanel.pronouns(c.getGender());
             int nameMax = 104 - (pronouns.isEmpty() ? 0 : MenuText.width(pronouns) + 4);
             t.text(64, 128, MenuText.fit(strip(c.getNameUnformatted()), nameMax), COLOR_GOLD);
             if (!pronouns.isEmpty()) t.right(168, 128, pronouns, COLOR_PALE);
 
-            String race = p.race == null ? "..." : p.race;
-            String job = p.occupation == null ? "..." : p.occupation;
-            String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
-            String title = strip(c.getTitle());
-            String level = p.totalLevel();
-            int stars = p.wantedStars();
-            line(t, 0, "Race", race, title.isEmpty() ? null : title, COLOR_LABEL);
-            line(t, 1, "Occupation", job, level == null ? null : "Lv " + level, COLOR_LABEL);
-            line(t, 2, "Played", played, stars > 0 ? "*".repeat(stars) : null, COLOR_WANTED);
+            int ink = MenuRaces.ink(look), label = MenuRaces.label(look);
+            BankBalances.Balance b = p.bank;
+            coinLine(t, 0, "Pennies", b, b == null ? 0 : b.penny(), ink, label);
+            coinLine(t, 1, "Silver", b, b == null ? 0 : b.silver(), ink, label);
+            coinLine(t, 2, "Gold", b, b == null ? 0 : b.gold(), ink, label);
 
             String play = isAdmin() ? "INVENTORY"
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
             t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : 0xFFFFFF);
 
-            BankBalances.Balance b = p.bank;
-            t.text(98 - 18, 202, MenuText.fit(shortAmount(b, b == null ? 0 : b.penny()), 16), COLOR_INK);
-            t.text(134 - 18, 202, MenuText.fit(shortAmount(b, b == null ? 0 : b.silver()), 16), COLOR_INK);
-            t.text(170 - 18, 202, MenuText.fit(shortAmount(b, b == null ? 0 : b.gold()), 16), COLOR_INK);
+            // hotbar: race is the icon itself (the art); play time after the clock, total level after the star
+            String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
+            t.text(98, 201, MenuText.fit(played, 32), ink);
+            String level = p.totalLevel();
+            t.right(167, 201, MenuText.fit(level == null ? "-" : level, 16), ink);
             return t.build();
+        }
+
+        /** Coin row i (0..2): the label on the left, the whole amount right-aligned, shortened only if it can't fit. */
+        private void coinLine(MenuText t, int i, String name, BankBalances.Balance b, long value, int ink, int label) {
+            int y = 143 + 18 * i;
+            t.text(82, y, name, label);
+            int room = 167 - 82 - MenuText.width(name) - 4;
+            String full = amount(b, value);
+            t.right(167, y, MenuText.width(full) <= room ? full : MenuText.fit(shortAmount(b, value), room), ink);
         }
 
         /** The chest slot of the shown character on this page, or -1. */
@@ -373,20 +375,11 @@ public class CharacterSelectionMenu implements Listener {
             return -1;
         }
 
-        /** Stat row i (0..2): label and an optional right-aligned extra on its first line, the value below. */
-        private void line(MenuText t, int i, String label, String value, String extra, int extraColor) {
-            int y = 140 + 18 * i;
-            t.text(82, y, label, COLOR_LABEL);
-            if (extra != null) {
-                String e = MenuText.fit(extra, 84 - MenuText.width(label) - 6);
-                t.right(167, y, e, extraColor);
-            }
-            t.text(82, y + 8, MenuText.fit(value, 84), COLOR_INK);
-        }
-
         private String shortAmount(BankBalances.Balance b, long v) {
             if (b == null) return "..";
             if (!b.known()) return "?";
+            if (v >= 1_000_000_000_000L) return (v / 1_000_000_000_000L) + "t";
+            if (v >= 1_000_000_000L) return (v / 1_000_000_000L) + "b";
             if (v >= 1_000_000) return (v / 1_000_000) + "m";
             if (v >= 10_000) return (v / 1000) + "k";
             return String.valueOf(v);
@@ -776,6 +769,14 @@ public class CharacterSelectionMenu implements Listener {
         event.setCancelled(true);
         if (event.getClickedInventory() == null) return;
         holder.clicked(event.getRawSlot(), event.getClick());
+        // The client already moved what it was shown (a fake in the player's own slots) to its cursor. The server only
+        // resends slots whose real item differs from that guess, so a fake over an empty real slot would stay gone:
+        // resend the whole screen next tick (MenuMask puts the fakes back in).
+        Player clicker = (Player) event.getWhoClicked();
+        Bukkit.getScheduler().runTask(SneakyCharacterManager.getInstance(), () -> {
+            if (clicker.isOnline() && clicker.getOpenInventory().getTopInventory().getHolder(false) instanceof CharacterMenuHolder)
+                clicker.updateInventory();
+        });
     }
 
     @EventHandler
