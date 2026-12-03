@@ -94,6 +94,9 @@ public final class SkinApplyService {
         if (context.skinStateLabel() != null) {
             sd.setSkinStateLabel(context.skinStateLabel());
         }
+        if (context.quiet()) {
+            sd.setQuiet(true);
+        }
         if (!knownSkinId.isEmpty()) {
             sd.setPendingSkinId(knownSkinId);
         }
@@ -128,7 +131,7 @@ public final class SkinApplyService {
                     SkinState state = SneakyCharacterManager.getInstance().skinStateManager.record(
                             player, stateName, property.getValue(), property.getSignature(),
                             characterKey, textureUrl, false);
-                    if (priority == SkinQueue.PRIO_SKIN || priority == SkinQueue.PRIO_UNIFORM) {
+                    if (!context.quiet() && (priority == SkinQueue.PRIO_SKIN || priority == SkinQueue.PRIO_UNIFORM)) {
                         SkinStateManager.sendSkinUpdatedMessage(player, state);
                     }
                 }

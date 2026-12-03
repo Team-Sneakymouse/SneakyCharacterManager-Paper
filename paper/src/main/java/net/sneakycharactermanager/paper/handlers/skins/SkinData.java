@@ -115,6 +115,8 @@ public class SkinData extends BukkitRunnable {
     private String uniformKey;
     /** When set and priority is {@link SkinQueue#PRIO_SKIN}, used as {@link SkinState} name instead of {@code "Regular"}. */
     @Nullable private String skinStateLabel;
+    /** When true, the "Your skin has been updated" chat line is not sent. */
+    private boolean quiet;
     /** Content id from proxy resolve (MISS); used when registering after MineSkin. */
     private String pendingSkinId = "";
 
@@ -552,7 +554,7 @@ public class SkinData extends BukkitRunnable {
                 }
                 SkinState state = mgr.record(this.player, stateName, texture, signature, this.characterKey, this.url, isUniform);
 
-                if (this.priority == SkinQueue.PRIO_SKIN || this.priority == SkinQueue.PRIO_UNIFORM) {
+                if (!this.quiet && (this.priority == SkinQueue.PRIO_SKIN || this.priority == SkinQueue.PRIO_UNIFORM)) {
                     SkinStateManager.sendSkinUpdatedMessage(this.player, state);
                 }
             }
@@ -716,6 +718,11 @@ public class SkinData extends BukkitRunnable {
      */
     public void setSkinStateLabel(@Nullable String skinStateLabel) {
         this.skinStateLabel = (skinStateLabel != null && !skinStateLabel.isBlank()) ? skinStateLabel.trim() : null;
+    }
+
+    /** Skips the "Your skin has been updated" chat line for this job; the skin still applies and is recorded. */
+    public void setQuiet(boolean quiet) {
+        this.quiet = quiet;
     }
 
     /** True if this entry has an associated menu AND the player currently has it open. */
