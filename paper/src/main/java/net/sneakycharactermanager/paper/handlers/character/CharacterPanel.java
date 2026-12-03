@@ -22,8 +22,8 @@ import net.sneakycharactermanager.paper.handlers.character.menu.Variables;
  */
 final class CharacterPanel {
 
-    /** MagicSpells' characterRace numbers (SneakyRacials README). */
-    private static final List<String> RACE_NUMBERS = List.of("", "elf", "dwarf", "kobold", "fae", "wildborne", "lurikeen",
+    /** MagicSpells' characterRace numbers (SneakyRacials config.yml race.variable-races; 5 dragon, 6 wildborne). */
+    private static final List<String> RACE_NUMBERS = List.of("believer", "elf", "dwarf", "kobold", "fae", "dragon", "wildborne",
             "giant", "gnome", "turtle", "centaur", "ogre");
 
     final CharacterKey key;
@@ -118,7 +118,7 @@ final class CharacterPanel {
         }
         if (race == null) {
             long n = Variables.number(values, "characterRace");
-            if (n > 0 && n < RACE_NUMBERS.size()) race = RACE_NUMBERS.get((int) n);
+            if (values.containsKey("characterRace") && n >= 0 && n < RACE_NUMBERS.size()) race = RACE_NUMBERS.get((int) n);
         }
         if (race == null) return "-";
         return race.substring(0, 1).toUpperCase(Locale.ROOT) + race.substring(1);

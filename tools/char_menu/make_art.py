@@ -121,7 +121,7 @@ HOTBAR_Y = 197
 
 # ---------------------------------------------------------------- race looks (SneakyHud's HUD textures)
 # Must match MenuText.RACES / CharacterSelectionMenu. The bottom panel takes the look of the race's SneakyHud party panel
-# (party/panel.png, 9-sliced) and hotbar frame; believers' HUD lives in the "ageless" folder.
+# (party/panel.png, 9-sliced) and hotbar frame. Believers and lurikeen have no HUD look of their own: the default one.
 RACES = ["ageless", "centaur", "dragon", "dwarf", "elf", "fae", "giant", "gnome", "kobold", "ogre", "turtle", "wildborne"]
 HUD_TEX = "mythichud/source-pack/assets/mythichud/textures/assets/sneakyhud"
 HUD_ROOT = None  # set by write_pack / mockup: the craftengine-resources root
@@ -448,11 +448,14 @@ def write_pack(root):
     # the portrait: the player head special model, 3x in the GUI (placed in the centre slot of the 3x3 box, x 26 y 157).
     # The head special renders off-centre in this client: in game (2026-11-30) translation [0, 9, 0] put the head's
     # centre at container (0, 187), 34 px left and 22 px below the slot centre (34, 165). The GUI translation is in GUI
-    # px, applied before rotation and scale, so [34, 31, 0] moves the head onto the slot centre (the box's middle).
-    # y 45 showed the back of the head (2026-12-03): this base faces the other way, so 225 turns the face to the viewer.
+    # px, applied before rotation and scale (screen space), so [34, 31, 0] moved the head onto the slot centre.
+    # But [30, 45, 0] showed the back of the head upside down, and [30, 225, 0] the face upside down, 68 px right
+    # (2026-12-03). Both fit the head's centre at model (-0.5, -0.75, -0.5) blocks from the pivot (48 GUI px per block at
+    # scale 3). z 180 turns it upright; with [30, 225, 180] that centre lands at screen (0, +0.30) blocks, 14 px above the
+    # slot centre, so the translation is [0, -14, 0].
     jdump(models / "portrait.json", {
         "parent": "minecraft:block/template_skull",
-        "display": {"gui": {"rotation": [30, 225, 0], "translation": [34, 31, 0], "scale": [3, 3, 3]}},
+        "display": {"gui": {"rotation": [30, 225, 180], "translation": [0, -14, 0], "scale": [3, 3, 3]}},
     })
     for name in ICONS:
         jdump(models / "icon" / f"{name}.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"lom:item/charmenu/icon/{name}"}})
@@ -581,7 +584,7 @@ public final class MenuRaces {{
 
     private MenuRaces() {{}}
 
-    /** Font order. Believers' HUD is called "ageless". */
+    /** Font order (SneakyHud texture folders). Believers have no HUD look: the default one. */
     public static final List<String> RACES = List.of({names});
     private static final int[] INK = {{{ink}}};
     private static final int[] LABEL = {{{label}}};
@@ -590,7 +593,6 @@ public final class MenuRaces {{
     public static int look(String race) {{
         if (race == null) return 0;
         String r = race.toLowerCase(Locale.ROOT).trim();
-        if (r.equals("believer")) r = "ageless";
         return RACES.indexOf(r) + 1;
     }}
 
