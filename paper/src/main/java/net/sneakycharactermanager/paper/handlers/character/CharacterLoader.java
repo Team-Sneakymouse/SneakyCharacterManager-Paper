@@ -123,11 +123,20 @@ public class CharacterLoader {
 	}
 
 	public static void updateSkin(Player player, CharacterKey key, String url, Boolean slim, @Nullable String skinStateName, int priority) {
+		updateSkin(player, key, url, slim, skinStateName, priority, false);
+	}
+
+	/**
+	 * Like {@link #updateSkin(Player, CharacterKey, String, Boolean, String, int)}; when {@code quiet} is true the
+	 * "Your skin has been updated" chat line is skipped. The skin still applies, saves and records a skin state.
+	 */
+	public static void updateSkin(Player player, CharacterKey key, String url, Boolean slim, @Nullable String skinStateName, int priority, boolean quiet) {
 		SneakyCharacterManager.getInstance().skinQueue.supersede(key);
 		String sourceUrl = SkinUtil.isMojangTextureUrl(url) ? SkinUtil.normalizeMojangTextureUrl(url) : url;
-		SkinApplyContext ctx = skinStateName != null && !skinStateName.isBlank()
+		SkinApplyContext base = skinStateName != null && !skinStateName.isBlank()
 				? SkinApplyContext.withSkinStateLabel(skinStateName.trim())
 				: SkinApplyContext.defaults();
+		SkinApplyContext ctx = quiet ? base.asQuiet() : base;
 
 		if (slim != null) {
 			SkinApplyService.requestSkin(player, key, sourceUrl, slim, priority, ctx);
