@@ -19,7 +19,6 @@ Minecraft style: flat colours, one pixel size, no noise.
 import json
 import sys
 
-import hats
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -232,16 +231,29 @@ def blood(im):
     d = ImageDraw.Draw(im)
     for x, length in ((14, 5), (30, 9), (47, 3), (72, 7), (118, 4), (151, 8), (165, 3)):
         drip(d, x, 125, length)   # off the seam with the chest, over the name band
-    for x, length in ((10, 6), (23, 11), (40, 4), (55, 8)):
-        drip(d, x, 138, length)   # down the portrait box
+    for x, length in ((10, 6), (23, 11), (38, 4), (52, 8)):
+        drip(d, x, 138, length)   # down the portrait box and a coin well
     splat(d, 6, 214, 5, ((7, -4, 2), (9, 1, 1), (-1, -8, 2)))
     splat(d, 170, 133, 4, ((-7, 3, 2), (-5, 7, 1)))
     splat(d, 154, 213, 3, ((-6, -2, 1), (5, -4, 2)))
-    splat(d, 70, 192, 3, ((5, 1, 1), (-5, 2, 2)))
+    splat(d, 48, 192, 3, ((5, 1, 1), (-5, 2, 2)))
     for x in (3, 4):
         rect(d, x, 150, x, 172 - 6 * (x - 3), BLOOD)   # a smear down the left frame
     rect(d, W - 4, 176, W - 4, 196, BLOOD)
     rect(d, W - 5, 182, W - 5, 190, BLOOD_DARK)
+
+
+def blood_top(im):
+    """The dead look's marks above the panel: drips off the title band, splats on the frame and between the rows."""
+    d = ImageDraw.Draw(im)
+    for x, length in ((70, 4), (98, 7), (131, 3), (159, 6)):
+        drip(d, x, 16, length)
+    splat(d, 169, 8, 4, ((-7, 4, 2), (-4, 7, 1)))
+    splat(d, 3, 62, 3, ((3, 6, 1), (1, 9, 2)))
+    splat(d, 172, 92, 3, ((-4, 5, 2),))
+    splat(d, 140, 117, 2, ((-3, 3, 1),))
+    for y0, y1 in ((30, 44), (70, 77)):
+        rect(d, 2, y0, 2, y1, BLOOD)
 
 
 def nine_slice(src, w, h, c=5):
@@ -278,12 +290,13 @@ def swell(d, x, y, s):
 
 
 # The panel (must match CharacterSelectionMenu.title()/fillPanel()):
-#   name band y 126..136; portrait box cols 0-2 of the player's rows; rows 6-8 right: penny / silver / gold, a coin well
-#   at col 3 and a wide strip (x 80..168) for amounts into the billions; hotbar: Play (cols 0-2), race icon well (col 3),
-#   play time strip (x 79..131, clock at 80) and the title & pronouns strip (x 133..168, name tag centred).
-COIN_STRIP = (80, 168)
-PLAYED_STRIP = (79, 131)
-LEVEL_STRIP = (133, 168)
+#   name band y 126..136; the portrait box over the 2 x 2 slots of cols 0-1, rows 6-7 (x 7..42, y 138..173); under it
+#   (row 8) the race well (col 0) and the title & pronouns well (col 1); rows 6-8 right: penny / silver / gold, a coin
+#   well at col 2 and a wide strip (x 62..168) for the amounts; hotbar: Play (cols 0-2), play time strip (x 61..168,
+#   clock at 62).
+COIN_STRIP = (62, 168)
+PLAYED_STRIP = (61, 168)
+PORTRAIT_BOX = (7, 138, 42, 173)
 
 
 def draw_panel(im, s):
@@ -296,18 +309,27 @@ def draw_panel(im, s):
         rect(d, 4, 125, W - 5, 125, FRAME_LIGHT)   # seam with the chest
     rect(d, 4, 126, W - 5, 136, BAND)          # name band; the client's "Inventory" label (y 128) vanishes in it
     rect(d, 4, 137, W - 5, 137, s["accent"])
-    # portrait box over the slots of cols 0-2, rows 6-8 (x 7..60, y 138..191)
-    y0 = INV_Y - 1
+    # portrait box: the face fills it (CharacterSelectionMenu puts the head in slot row 6 col 0, the model centres it)
+    x0, y0, x1, y1 = PORTRAIT_BOX
     box = _mix(s["page"], (0, 0, 0), 0.25)
-    rect(d, 6, y0, 61, y0 + 54, s["well"][0])
-    rect(d, 7, y0 + 1, 60, y0 + 53, box)
-    rect(d, 8, y0 + 2, 59, y0 + 52, _mix(box, (255, 255, 255), 0.12))
-    rect(d, 8, y0 + 44, 59, y0 + 52, box)  # floor
+    rect(d, x0 - 1, y0 - 1, x1 + 1, y1 + 1, s["well"][0])
+    rect(d, x0, y0, x1, y1, box)
+    rect(d, x0 + 1, y0 + 1, x1 - 1, y1 - 1, _mix(box, (255, 255, 255), 0.12))
+    # row 8 under it: race and title & pronouns
+    yr = INV_Y + 36 - 1
+    swell(d, 7, yr, s)
+    if s["icon"] is not None:
+        ic = s["icon"]
+        im.alpha_composite(ic, (8 + (16 - ic.width) // 2, yr + 1 + (16 - ic.height) // 2))
+    else:
+        im.alpha_composite(icon(*ICONS["race"]), (8, yr + 1))
+    swell(d, 25, yr, s)
+    im.alpha_composite(icon(*ICONS["identity"]), (26, yr + 1))
     # coin rows
     for i, kind in enumerate(("penny", "silver", "gold")):
-        y = y0 + 18 * i
-        swell(d, 61, y, s)
-        coin(d, 62, y + 1, kind)
+        y = INV_Y - 1 + 18 * i
+        swell(d, 43, y, s)
+        coin(d, 44, y + 1, kind)
         rect(d, COIN_STRIP[0], y + 1, COIN_STRIP[1], y + 16, s["strip"])
     rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, s["accent"])  # divider above the hotbar
     # Play button over the hotbar's cols 0-2
@@ -317,39 +339,41 @@ def draw_panel(im, s):
     rect(d, 8, y + 1, 59, y + 16, pmid)
     rect(d, 8, y + 1, 59, y + 1, plight)
     rect(d, 8, y + 1, 8, y + 16, plight)
-    # race / played / level: art only (the hotbar row shows in the HUD too, so nothing visible may be an item there)
-    swell(d, 61, y, s)
-    if s["icon"] is not None:
-        ic = s["icon"]
-        im.alpha_composite(ic, (62 + (16 - ic.width) // 2, HOTBAR_Y + (16 - ic.height) // 2))
-    else:
-        im.alpha_composite(icon(*ICONS["race"]), (62, HOTBAR_Y))
+    # play time (art only: the hotbar row shows in the HUD too, so nothing visible may be an item there)
     rect(d, PLAYED_STRIP[0], y + 1, PLAYED_STRIP[1], y + 16, s["strip"])
     im.alpha_composite(icon(*ICONS["playtime"]), (PLAYED_STRIP[0] + 1, HOTBAR_Y))
-    rect(d, LEVEL_STRIP[0], y + 1, LEVEL_STRIP[1], y + 16, s["strip"])
-    # title & pronouns button (cols 7-8): the name tag, centred
-    im.alpha_composite(icon(*ICONS["identity"]), ((LEVEL_STRIP[0] + LEVEL_STRIP[1] + 1) // 2 - 8, HOTBAR_Y))
 
 
 def screen(race=None):
-    """The whole 176 x 222 screen, drawn under everything by the title (font lom:charmenu/art); race: its panel look."""
+    """The whole 176 x 222 screen, drawn under everything by the title (font lom:charmenu/art), all of it in one look:
+    race (or DEAD) restyles the frame, title band, slot wells, page strip and the bottom panel alike."""
+    s = style(race)
     im = Image.new("RGBA", (W, 222))
-    d = ImageDraw.Draw(im)
-    frame(d, W, 222)
-    rect(d, 4, 4, W - 5, 15, TITLE_BAND)
-    rect(d, 4, 16, W - 5, 16, GOLD_DARK)
+    if s["panel"] is None:
+        d = ImageDraw.Draw(im)
+        frame(d, W, 222)
+        band, line = TITLE_BAND, GOLD_DARK
+    else:
+        solid = Image.new("RGBA", (W, 222), s["page"] + (255,))
+        solid.alpha_composite(nine_slice(s["panel"], W, 222))
+        im.paste(solid, (0, 0))
+        d = ImageDraw.Draw(im)
+        band, line = _mix(s["edge"], (0, 0, 0), 0.35), s["accent"]
+    rect(d, 4, 4, W - 5, 15, band)
+    rect(d, 4, 16, W - 5, 16, line)
     for r in range(5):
         for c in range(9):
             if r or c:  # slot 0: a crest instead of a well
-                well(d, 7 + 18 * c, 17 + 18 * r)
+                swell(d, 7 + 18 * c, 17 + 18 * r, s)
     crest(d, 7, 17)
     # row 5: page buttons in slots 46 and 53, a strip for the page text
-    well(d, 7 + 18, 107)
-    well(d, 7 + 18 * 8, 107)
-    rect(d, 46, 110, 135, 121, BG_DARK)
-    draw_panel(im, style(race))
+    swell(d, 7 + 18, 107, s)
+    swell(d, 7 + 18 * 8, 107, s)
+    rect(d, 46, 110, 135, 121, s["strip"])
+    draw_panel(im, s)
     if race == DEAD:
         blood(im)
+        blood_top(im)
     return im
 
 
@@ -595,34 +619,35 @@ def icon_names():
 
 
 def dead_stamp():
-    """The DEAD stamp over a dead character's portrait: 48 x 18 (one texel per GUI px at the portrait's scale 3)."""
+    """The DEAD stamp over a dead character's portrait: 36 x 14, one texel per GUI px (plane 16 units at scale 2.25)."""
     red, dark = (206, 18, 18), (130, 0, 0)
-    im = Image.new("RGBA", (48, 18))
+    im = Image.new("RGBA", (36, 14))
     d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, 47, 17], outline=red)
-    d.rectangle([1, 1, 46, 16], outline=red)
-    d.rectangle([3, 3, 44, 14], outline=dark)
-    # letters 7 x 8, strokes 2 px, 3 px apart, from x 6, y 5
+    d.rectangle([0, 0, 35, 13], outline=red)
+    d.rectangle([2, 2, 33, 11], outline=dark)
+    # letters 6 x 6, strokes 2 px (1 px across the middle), 2 px apart, from x 5, y 4
     def letter(x, ch):
-        y = 5
+        y = 4
         if ch == "D":
-            rect(d, x, y, x + 1, y + 7, red)
-            rect(d, x, y, x + 4, y + 1, red)
-            rect(d, x, y + 6, x + 4, y + 7, red)
-            rect(d, x + 5, y + 1, x + 6, y + 6, red)
+            rect(d, x, y, x + 1, y + 5, red)
+            rect(d, x, y, x + 4, y, red)
+            rect(d, x, y + 5, x + 4, y + 5, red)
+            rect(d, x + 4, y, x + 5, y + 5, red)
+            im.putpixel((x + 5, y), (0, 0, 0, 0))
+            im.putpixel((x + 5, y + 5), (0, 0, 0, 0))
         elif ch == "E":
-            rect(d, x, y, x + 1, y + 7, red)
-            rect(d, x, y, x + 6, y + 1, red)
-            rect(d, x, y + 3, x + 4, y + 4, red)
-            rect(d, x, y + 6, x + 6, y + 7, red)
+            rect(d, x, y, x + 1, y + 5, red)
+            rect(d, x, y, x + 5, y, red)
+            rect(d, x, y + 2, x + 4, y + 3, red)
+            rect(d, x, y + 5, x + 5, y + 5, red)
         elif ch == "A":
-            rect(d, x, y + 1, x + 1, y + 7, red)
-            rect(d, x + 5, y + 1, x + 6, y + 7, red)
-            rect(d, x + 1, y, x + 5, y + 1, red)
-            rect(d, x, y + 4, x + 6, y + 5, red)
+            rect(d, x, y + 1, x + 1, y + 5, red)
+            rect(d, x + 4, y + 1, x + 5, y + 5, red)
+            rect(d, x + 1, y, x + 4, y, red)
+            rect(d, x, y + 3, x + 5, y + 3, red)
     for i, ch in enumerate("DEAD"):
-        letter(6 + i * 10, ch)
-    for x, y in ((2, 9), (45, 4), (20, 15), (33, 2), (9, 2), (40, 15)):   # worn ink: gaps in the border
+        letter(5 + i * 7, ch)
+    for x, y in ((1, 9), (34, 3), (16, 13), (25, 0)):   # worn ink: gaps in the border
         im.putpixel((x, y), (0, 0, 0, 0))
     return im
 
@@ -676,25 +701,24 @@ def write_pack(root):
         "elements": [{"from": [-1, -1, 0], "to": [17, 17, 0], "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#0"}}}],
         "display": {"gui": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]}, **ART_DISPLAY_HIDDEN},
     })
-    # the portrait: the player head special model, 3x in the GUI (placed in the centre slot of the 3x3 box, x 26 y 157).
-    # The head special renders off-centre in this client: in game (2026-11-30) translation [0, 9, 0] put the head's
-    # centre at container (0, 187), 34 px left and 22 px below the slot centre (34, 165). The GUI translation is in GUI
-    # px, applied before rotation and scale (screen space), so [34, 31, 0] moved the head onto the slot centre.
-    # But [30, 45, 0] showed the back of the head upside down, and [30, 225, 0] the face upside down, 68 px right
-    # (2026-12-03). Both fit the head's centre at model (-0.5, -0.75, -0.5) blocks from the pivot (48 GUI px per block at
-    # scale 3). z 180 turns it upright; with [30, 225, 180] that centre lands at screen (0, +0.30) blocks, 14 px above the
-    # slot centre, so the translation is [0, -14, 0].
+    # the portrait: the player head special model, face on, filling the 2 x 2 portrait box. It sits in the box's top-left
+    # slot (row 6 col 0, centre x 16 y 147); the box centre is 9 px right and 9 px down. From the 3/4 view measured in
+    # game (2026-12-03): this client's head special has its face on model -Z, upside down, and its centre at model
+    # (-0.5, -0.75, -0.5) blocks from the pivot; z 180 turns it upright, y 180 then turns the face to the camera, which
+    # puts the centre at screen (-0.5, +0.75) blocks: 16 GUI px per block per unit of scale. Scale 4 makes the face
+    # 32 px (8/16 block); translation (+8 * 4 + 9, -12 * 4 - 9) brings the centre onto the box centre.
     jdump(models / "portrait.json", {
         "parent": "minecraft:block/template_skull",
-        "display": {"gui": {"rotation": [30, 225, 180], "translation": [0, -14, 0], "scale": [3, 3, 3]}},
+        "display": {"gui": {"rotation": [0, 180, 180], "translation": [41, -57, 0], "scale": [4, 4, 4]}},
     })
-    # the DEAD stamp: a flat plane in front of the portrait head, slightly turned, same slot and scale 3 (48 x 18 GUI px)
+    # the DEAD stamp: a flat plane in front of the portrait head, slightly turned (36 x 14 GUI px)
     jdump(models / "dead_stamp.json", {
         "gui_light": "front",
         "textures": {"particle": "lom:item/charmenu/dead_stamp", "0": "lom:item/charmenu/dead_stamp"},
-        "elements": [{"from": [0, 5, 16], "to": [16, 11, 16], "shade": False,
+        "elements": [{"from": [0, 4.89, 16], "to": [16, 11.11, 16], "shade": False,
                       "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#0"}}}],
-        "display": {"gui": {"rotation": [0, 0, 12], "translation": [0, 0, 16], "scale": [3, 3, 3]}, **ART_DISPLAY_HIDDEN},
+        # same slot as the portrait: the box centre is 9 px right, 9 px down; z in front of the head
+        "display": {"gui": {"rotation": [0, 0, 12], "translation": [9, -9, 40], "scale": [2.25, 2.25, 2.25]}, **ART_DISPLAY_HIDDEN},
     })
     for name in icon_names():
         jdump(models / "icon" / f"{name}.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"lom:item/charmenu/icon/{name}"}})
@@ -702,11 +726,8 @@ def write_pack(root):
     items = lom / "items"
     jdump(items / "charmenu_top.json", {"oversized_in_gui": True, "model": {"type": "minecraft:model", "model": "lom:item/charmenu/top"}})
     jdump(items / "charmenu_panel.json", {"oversized_in_gui": True, "model": {"type": "minecraft:model", "model": "lom:item/charmenu/panel"}})
-    # the portrait: the head plus the worn hat (hats.py), picked by the portrait's custom_model_data string
-    covered, skipped = hats.write(root, lom, jdump, "lom:item/charmenu/portrait")
-    print(f"portrait hats: {covered} covered, {len(skipped)} skipped")
-    for hid, why in skipped:
-        print(f"  skipped {hid}: {why}")
+    jdump(items / "charmenu_portrait.json", {"oversized_in_gui": True, "model": {
+        "type": "minecraft:special", "base": "lom:item/charmenu/portrait", "model": {"type": "minecraft:player_head"}}})
     jdump(items / "charmenu_portrait_dead.json", {"oversized_in_gui": True, "model": {"type": "minecraft:composite", "models": [
         {"type": "minecraft:special", "base": "lom:item/charmenu/portrait", "model": {"type": "minecraft:player_head"}},
         {"type": "minecraft:model", "model": "lom:item/charmenu/dead_stamp"},
@@ -725,8 +746,9 @@ def write_pack(root):
 ART_BASE = 0xE200     # screen tiles: code = ART_BASE + row * 6 + col
 FRAME_BASE = 0xE240   # selected-slot frame, one code per character row 0..4
 TILE = 128            # texels (32 GUI px); the client's font atlas pages are 256 px
-RACE_BASE = 0xE300    # per-race panel tiles (screen rows 3..6): code = RACE_BASE + race * 0x20 + (row - 3) * 6 + col
-RACE_FIRST_ROW = 3
+RACE_BASE = 0xE300    # per-look screens (all 7 tile rows): code = RACE_BASE + look_index * 0x30 + row * 6 + col
+RACE_FIRST_ROW = 0
+RACE_STRIDE = 0x30
 
 
 def _tiles(art):
@@ -764,7 +786,7 @@ def write_font(lom):
             tile.save(tex / name)
             providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
                               "ascent": 13 - r * TILE // SCALE,
-                              "chars": [chr(RACE_BASE + i * 0x20 + (r - RACE_FIRST_ROW) * 6 + c)]})
+                              "chars": [chr(RACE_BASE + i * RACE_STRIDE + (r - RACE_FIRST_ROW) * 6 + c)]})
     big(highlight()).save(tex / "frame.png")
     for r in range(5):
         providers.append({"type": "bitmap", "file": "lom:font/charmenu/frame.png", "height": 18,
@@ -824,7 +846,7 @@ import java.util.Locale;
 
 /**
  * GENERATED by tools/char_menu/make_art.py: do not edit. The races whose /char panel takes their SneakyHud look (font
- * lom:charmenu/art, codes MenuText.RACE_BASE + index * 0x20), and the panel's text colours per look (0: no race;
+ * lom:charmenu/art, codes MenuText.RACE_BASE + index * 0x30), and the panel's text colours per look (0: no race;
  * {{@link #DEAD}}: a dead character).
  */
 public final class MenuRaces {{
@@ -877,17 +899,18 @@ def mockup(pack, out):
             shot.alpha_composite(face(sk), (x, y))
         shot.alpha_composite(icon(*ICONS["next"]), (8 + 18 * 8, 108))
         texts.append((8, 6, "Characters", GOLD))
-        texts.append((88 - width("Page 1/2") // 2, 112, "Page 1/2", (59, 38, 20)))
-        shot.alpha_composite(face(skins[2], 40), (14, 145))
+        texts.append((88 - width("Page 1/2") // 2, 112, "Page 1/2", s["ink"]))
+        shot.alpha_composite(face(skins[2], 32), (9, 140))
         if race == DEAD:
             st = dead_stamp()
-            shot.alpha_composite(st.rotate(12, expand=True, resample=Image.NEAREST), (34 - (st.width + 4) // 2, 165 - (st.height + 10) // 2))
+            rot = st.rotate(12, expand=True, resample=Image.NEAREST)
+            shot.alpha_composite(rot, (25 - rot.width // 2, 156 - rot.height // 2))
             shot.alpha_composite(icon(*ICONS["dead"]), (8 + 18 * 2, 18))
         texts.append((64, 128, race or "no race", GOLD))
         texts.append((168 - width("he/him"), 128, "he/him", (200, 200, 200)))
         for i, (lab, amt) in enumerate((("Pennies", "1,234,567,890"), ("Silver", "48,213"), ("Gold", "7"))):
             y = INV_Y + 18 * i + 4
-            texts.append((82, y, lab, s["label"]))
+            texts.append((64, y, lab, s["label"]))
             texts.append((167 - width(amt), y, amt, s["ink"]))
         play = "DEAD" if race == DEAD else "PLAY"
         texts.append((34 - width(play) // 2, HOTBAR_Y + 4, play, (255, 59, 48) if race == DEAD else (255, 255, 255)))

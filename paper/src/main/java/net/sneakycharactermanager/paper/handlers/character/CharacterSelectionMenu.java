@@ -35,8 +35,6 @@ import com.destroystokyo.paper.profile.ProfileProperty;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextDecoration;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.CustomModelData;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
@@ -67,7 +65,6 @@ public class CharacterSelectionMenu implements Listener {
     private static final int PREV_BUTTON_SLOT = 46;
     private static final int NEXT_BUTTON_SLOT = 53;
     private static final int COLOR_GOLD = 0xFFD36B;
-    private static final int COLOR_INK = 0x342314;
     private static final int COLOR_PALE = 0xC8C8C8;
     private static final int COLOR_RED = 0xFF3B30;
     /** SneakyItems' mouse glyphs (font lom:default, which the default font includes), as magic items write them. */
@@ -301,10 +298,11 @@ public class CharacterSelectionMenu implements Listener {
             boolean dead = DeadCharacters.isDead(c.getCharacterUUID());
             ItemStack portrait = head(c, dead ? "charmenu_portrait_dead" : "charmenu_portrait");
             portrait.editMeta(m -> m.displayName(TextUtility.INSTANCE.convertToComponent("&e" + c.getName())));
-            String hat = p.hatNow();
-            if (hat != null) portrait.setData(DataComponentTypes.CUSTOM_MODEL_DATA,
-                    CustomModelData.customModelData().addString(hat).build());
-            setFake(7, 1, portrait);
+            setFake(6, 0, portrait);   // the model fills the 2 x 2 box (cols 0-1, rows 6-7) from here
+            ItemStack named = MenuItems.button("&e" + c.getName(), List.of());
+            setFake(6, 1, named);
+            setFake(7, 0, named);
+            setFake(7, 1, named);
 
             BankBalances.Balance b = p.bank;
             String note = "&8Wallet";
@@ -313,7 +311,7 @@ public class CharacterSelectionMenu implements Listener {
                     "&eGold: &f" + amount(b, b == null ? 0 : b.gold())};
             for (int row = 0; row < 3; row++) {
                 ItemStack hover = MenuItems.button(coins[row], List.of(note));
-                for (int col = 3; col < 9; col++) setFake(6 + row, col, hover);
+                for (int col = 2; col < 9; col++) setFake(6 + row, col, hover);
             }
 
             ItemStack play = MenuItems.button(playLabel(c), dead && !isAdmin()
@@ -327,13 +325,13 @@ public class CharacterSelectionMenu implements Listener {
                 String refusal = CharacterOptionsMenu.refusal(this.player, c, true);
                 race.add(refusal == null ? LEFT_CLICK + "&7Change race." : "&8" + refusal);
             }
-            setFake(9, 3, MenuItems.button("&eRace: &f" + (p.race == null ? "..." : p.race), race));
+            setFake(8, 0, MenuItems.button("&eRace: &f" + (p.race == null ? "..." : p.race), race));
 
             List<String> wanted = new ArrayList<>();
             int stars = p.wantedStars();
             if (stars > 0) wanted.add("&cWanted: " + "*".repeat(stars));
             ItemStack played = MenuItems.button("&ePlayed: &f" + (p.playtime == null ? "..." : Playtime.format(p.playtimeNow())), wanted);
-            for (int col = 4; col < 7; col++) setFake(9, col, played);
+            for (int col = 3; col < 9; col++) setFake(9, col, played);
 
             List<String> identity = new ArrayList<>();
             String title = CharacterOptionsMenu.titleDisplay(c.getTitle());
@@ -345,7 +343,7 @@ public class CharacterSelectionMenu implements Listener {
                 identity.add(refusal == null ? LEFT_CLICK + "&7Set title and pronouns." : "&8" + refusal);
             }
             ItemStack id = MenuItems.button("&eTitle & Pronouns", identity);
-            for (int col = 7; col < 9; col++) setFake(9, col, id);
+            setFake(8, 1, id);
         }
 
         private String amount(BankBalances.Balance b, long value) {
@@ -380,11 +378,11 @@ public class CharacterSelectionMenu implements Listener {
             t.text(8, 6, isAdmin() ? "Characters (admin)" : "Characters", COLOR_GOLD);
             int pages = pages();
             if (pickedUp != null) {
-                t.center(88, 112, MenuText.fit("Moving " + strip(characterName(pickedUp)), 86), COLOR_INK);
-            } else if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, COLOR_INK);
+                t.center(88, 112, MenuText.fit("Moving " + strip(characterName(pickedUp)), 86), MenuRaces.ink(look));
+            } else if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, MenuRaces.ink(look));
             if (c == null) {
                 if (updated || !allCharacters.isEmpty()) return t.build();
-                return t.center(88, 112, "Loading...", COLOR_INK).build();
+                return t.center(88, 112, "Loading...", MenuRaces.ink(look)).build();
             }
             String pronouns = CharacterPanel.pronouns(c.getGender());
             int nameMax = 104 - (pronouns.isEmpty() ? 0 : MenuText.width(pronouns) + 4);
@@ -401,17 +399,17 @@ public class CharacterSelectionMenu implements Listener {
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
             t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : play.equals("DEAD") ? COLOR_RED : 0xFFFFFF);
 
-            // hotbar: race and identity are icons (the art); play time after the clock
+            // hotbar: play time after the clock (race and identity are the wells under the portrait)
             String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
-            t.text(98, 201, MenuText.fit(played, 32), ink);
+            t.text(80, 201, MenuText.fit(played, 86), ink);
             return t.build();
         }
 
         /** Coin row i (0..2): the label on the left, the whole amount right-aligned, shortened only if it can't fit. */
         private void coinLine(MenuText t, int i, String name, BankBalances.Balance b, long value, int ink, int label) {
             int y = 143 + 18 * i;
-            t.text(82, y, name, label);
-            int room = 167 - 82 - MenuText.width(name) - 4;
+            t.text(64, y, name, label);
+            int room = 167 - 64 - MenuText.width(name) - 4;
             String full = amount(b, value);
             t.right(167, y, MenuText.width(full) <= room ? full : MenuText.fit(shortAmount(b, value), room), ink);
         }
@@ -513,8 +511,8 @@ public class CharacterSelectionMenu implements Listener {
                 int i = raw - MENU_SIZE;
                 if (click != ClickType.LEFT || selected == null) return;
                 if (i >= 27 && i <= 29) playSelected();
-                else if (i == 30) openOptions(true);
-                else if (i == 34 || i == 35) openOptions(false);
+                else if (i == 18) openOptions(true);
+                else if (i == 19) openOptions(false);
                 return;
             }
             if (raw == PREV_BUTTON_SLOT && currentPage > 1 && click == ClickType.LEFT) {

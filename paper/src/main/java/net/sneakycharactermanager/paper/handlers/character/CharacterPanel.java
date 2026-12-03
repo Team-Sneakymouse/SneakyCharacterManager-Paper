@@ -8,11 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
-import com.sneakyutils.util.InventoryUtility;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import net.kyori.adventure.key.Key;
 
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
@@ -34,8 +30,6 @@ final class CharacterPanel {
     final CharacterKey key;
     String race;
     Long playtime;
-    /** The worn hat's item_model id in the character's stored inventory (not worn now), or null. */
-    String storedHat;
     BankBalances.Balance bank;
 
     CharacterPanel(CharacterKey key) {
@@ -61,7 +55,6 @@ final class CharacterPanel {
         } else {
             GameplayFile.latest(GameplayFile.of(key)).whenComplete((content, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
                 playtime = content == null ? 0L : playtimeIn(content);
-                storedHat = content == null ? null : hatIn(content);
                 onChange.run();
             }));
         }
@@ -73,39 +66,6 @@ final class CharacterPanel {
         Character worn = wearer == null ? null : Character.get(wearer);
         if (worn != null && worn.getKey().equals(key)) return worn.getPlaytimeSeconds();
         return playtime == null ? 0 : playtime;
-    }
-
-    /**
-     * The item_model id of the character's hat (its head slot): live for a worn character, else from its gameplay file.
-     * The portrait shows it (pack: tools/char_menu/hats.py); ids the pack doesn't know show nothing.
-     */
-    String hatNow() {
-        Player wearer = wearer();
-        if (wearer != null) return modelOf(wearer.getInventory().getHelmet());
-        return storedHat;
-    }
-
-    /** The head slot's item_model id in a gameplay file's stored inventory (index 39: setContents order), or null. */
-    static String hatIn(String gameplayFile) {
-        if (gameplayFile.isEmpty()) return null;
-        YamlConfiguration config = new YamlConfiguration();
-        try {
-            config.loadFromString(gameplayFile);
-            String inventory = config.getString("inventory");
-            if (inventory == null) return null;
-            ItemStack[] contents = InventoryUtility.getSavedInventory(inventory);
-            return contents.length > HELMET ? modelOf(contents[HELMET]) : null;
-        } catch (InvalidConfigurationException | java.io.IOException | RuntimeException e) {
-            return null;
-        }
-    }
-
-    private static final int HELMET = 39;
-
-    private static String modelOf(ItemStack item) {
-        if (item == null || item.isEmpty() || !item.hasData(DataComponentTypes.ITEM_MODEL)) return null;
-        Key key = item.getData(DataComponentTypes.ITEM_MODEL);
-        return key == null ? null : key.asString();
     }
 
     /** The player playing this character right now, or null. */

@@ -56,21 +56,22 @@ public final class MenuText {
         return text(x - width(text) / 2, y, text, color);
     }
 
-    /** Per-race panel tiles (screen rows 3..6): RACE_BASE + (look - 1) * 0x20 + (row - 3) * 6 + col. */
+    /** Per-look screens (every tile row, so the top matches the panel): RACE_BASE + (look - 1) * 0x30 + row * 6 + col. */
     private static final int RACE_BASE = 0xE300;
-    private static final int RACE_FIRST_ROW = 3;
+    private static final int RACE_FIRST_ROW = 0;
+    private static final int RACE_STRIDE = 0x30;
 
     /** The whole screen's art, under everything else: call first. */
     public MenuText screen() {
         return screen(0);
     }
 
-    /** The whole screen's art with the bottom panel in a race's look ({@link MenuRaces#look}, 0: the default one). */
+    /** The whole screen's art in a race's look ({@link MenuRaces#look}, 0: the default one). */
     public MenuText screen(int look) {
         for (int row = 0; row < TILE_ROWS; row++)
             for (int col = 0; col < TILE_COLUMNS; col++) {
                 int code = look > 0 && row >= RACE_FIRST_ROW
-                        ? RACE_BASE + (look - 1) * 0x20 + (row - RACE_FIRST_ROW) * TILE_COLUMNS + col
+                        ? RACE_BASE + (look - 1) * RACE_STRIDE + (row - RACE_FIRST_ROW) * TILE_COLUMNS + col
                         : ART_BASE + row * TILE_COLUMNS + col;
                 glyph(col * TILE, (char) code, (col == TILE_COLUMNS - 1 ? 16 : TILE) + 1);
             }
