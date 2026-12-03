@@ -35,6 +35,8 @@ import com.destroystokyo.paper.profile.ProfileProperty;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextDecoration;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.CustomModelData;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
@@ -297,6 +299,9 @@ public class CharacterSelectionMenu implements Listener {
 
             ItemStack portrait = head(c, "charmenu_portrait");
             portrait.editMeta(m -> m.displayName(TextUtility.INSTANCE.convertToComponent("&e" + c.getName())));
+            String hat = p.hatNow();
+            if (hat != null) portrait.setData(DataComponentTypes.CUSTOM_MODEL_DATA,
+                    CustomModelData.customModelData().addString(hat).build());
             setFake(7, 1, portrait);
 
             BankBalances.Balance b = p.bank;

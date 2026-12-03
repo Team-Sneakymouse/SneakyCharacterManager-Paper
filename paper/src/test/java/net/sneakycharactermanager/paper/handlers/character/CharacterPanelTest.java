@@ -52,4 +52,11 @@ class CharacterPanelTest {
 		assertEquals(0, MenuRaces.look("Believer"));
 		assertEquals(MenuRaces.RACES.indexOf("dragon") + 1, MenuRaces.look("Dragon"));
 	}
+
+	@Test
+	void noStoredHatWithoutAnInventory() {
+		org.junit.jupiter.api.Assertions.assertNull(CharacterPanel.hatIn(""));
+		org.junit.jupiter.api.Assertions.assertNull(CharacterPanel.hatIn("playtime: 12"));
+		org.junit.jupiter.api.Assertions.assertNull(CharacterPanel.hatIn("inventory: [broken"));
+	}
 }

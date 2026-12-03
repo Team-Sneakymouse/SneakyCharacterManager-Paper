@@ -18,6 +18,8 @@ Minecraft style: flat colours, one pixel size, no noise.
 """
 import json
 import sys
+
+import hats
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -551,8 +553,11 @@ def write_pack(root):
     items = lom / "items"
     jdump(items / "charmenu_top.json", {"oversized_in_gui": True, "model": {"type": "minecraft:model", "model": "lom:item/charmenu/top"}})
     jdump(items / "charmenu_panel.json", {"oversized_in_gui": True, "model": {"type": "minecraft:model", "model": "lom:item/charmenu/panel"}})
-    jdump(items / "charmenu_portrait.json", {"oversized_in_gui": True, "model": {
-        "type": "minecraft:special", "base": "lom:item/charmenu/portrait", "model": {"type": "minecraft:player_head"}}})
+    # the portrait: the head plus the worn hat (hats.py), picked by the portrait's custom_model_data string
+    covered, skipped = hats.write(root, lom, jdump, "lom:item/charmenu/portrait")
+    print(f"portrait hats: {covered} covered, {len(skipped)} skipped")
+    for hid, why in skipped:
+        print(f"  skipped {hid}: {why}")
     jdump(items / "charmenu_head_selected.json", {"oversized_in_gui": True, "model": {"type": "minecraft:composite", "models": [
         {"type": "minecraft:model", "model": "lom:item/charmenu/highlight"},
         {"type": "minecraft:special", "base": "minecraft:block/template_skull", "model": {"type": "minecraft:player_head"}},
