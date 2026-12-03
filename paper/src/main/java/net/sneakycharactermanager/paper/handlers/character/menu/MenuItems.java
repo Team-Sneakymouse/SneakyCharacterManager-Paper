@@ -51,7 +51,7 @@ public final class MenuItems {
         return it;
     }
 
-    /** A {@code lom:charmenu_icon} icon (create, prev, next, race, occupation, playtime). */
+    /** A {@code lom:charmenu_icon} icon (create, prev, next). */
     public static ItemStack icon(String variant, String name, List<String> lore) {
         ItemStack it = paper("charmenu_icon", variant);
         named(it, name, lore);

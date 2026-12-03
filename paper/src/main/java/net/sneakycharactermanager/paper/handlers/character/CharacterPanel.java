@@ -16,7 +16,7 @@ import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
 import net.sneakycharactermanager.paper.handlers.character.menu.Variables;
 
 /**
- * What the /char panel shows for one character. Race, occupation, play time and bank load asynchronously; each is null
+ * What the /char panel shows for one character. Race, play time and bank load asynchronously; each is null
  * until it's here, and the menu redraws as each arrives ({@code onChange}, main thread). Total level and wanted stars
  * exist only for a character someone is playing right now, so they're read (PlaceholderAPI) only for that one.
  */
@@ -28,7 +28,6 @@ final class CharacterPanel {
 
     final CharacterKey key;
     String race;
-    String occupation;
     Long playtime;
     BankBalances.Balance bank;
 
@@ -42,8 +41,6 @@ final class CharacterPanel {
         Variables.character(key.characterId()).whenComplete((v, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
             Map<String, Object> values = v == null ? Map.of() : v;
             race = values.isEmpty() ? "?" : raceOf(values);
-            String job = Variables.text(values, "occupation");
-            occupation = values.isEmpty() ? "?" : job == null ? "-" : job;
             onChange.run();
         }));
         BankBalances.of(key.owner(), key.characterId()).whenComplete((b, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {

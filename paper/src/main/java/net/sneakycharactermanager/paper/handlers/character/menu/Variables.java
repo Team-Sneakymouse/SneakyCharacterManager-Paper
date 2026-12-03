@@ -51,7 +51,7 @@ public final class Variables {
         } catch (Throwable ex) {
             broken = true;
             SneakyCharacterManager.getInstance().getLogger().warning(
-                    "Couldn't read SneakyVariables for the /char menu (" + ex + "); race, occupation and bank show '?'.");
+                    "Couldn't read SneakyVariables for the /char menu (" + ex + "); race and bank show '?'.");
             return CompletableFuture.completedFuture(Collections.emptyMap());
         }
     }

@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import net.sneakycharactermanager.paper.handlers.character.menu.MenuRaces;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuText;
 
 class CharacterPanelTest {
@@ -37,5 +38,14 @@ class CharacterPanelTest {
 		assertEquals(4, MenuText.width("~"));
 		assertEquals(3, MenuText.width(" "));
 		assertEquals("Haber..", MenuText.fit("Haberdasher", MenuText.width("Haber..")));
+	}
+
+	@Test
+	void racesPickTheirHudLook() {
+		assertEquals(0, MenuRaces.look(null));
+		assertEquals(0, MenuRaces.look("-"));
+		assertEquals(0, MenuRaces.look("Lurikeen"));
+		assertEquals(MenuRaces.RACES.indexOf("elf") + 1, MenuRaces.look("Elf"));
+		assertEquals(MenuRaces.RACES.indexOf("ageless") + 1, MenuRaces.look("Believer"));
 	}
 }
