@@ -34,6 +34,7 @@ import net.sneakycharactermanager.paper.handlers.crystal.CharacterCrystal;
 import com.sneakyitems.api.SneakyItemsAPI;
 import net.sneakycharactermanager.paper.handlers.Placeholders;
 import net.sneakycharactermanager.paper.handlers.character.Character;
+import net.sneakycharactermanager.paper.handlers.character.CharacterOptionsMenu;
 import net.sneakycharactermanager.paper.handlers.character.CharacterSelectionMenu;
 import net.sneakycharactermanager.paper.handlers.character.HolderRegistry;
 import net.sneakycharactermanager.paper.handlers.nametags.NameTagRefresher;
@@ -72,6 +73,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 	public NameTagRefresher nameTagRefresher;
 	public TitleRegistry titleRegistry;
 	public TitleSelectionMenu titleSelectionMenu;
+	public CharacterOptionsMenu characterOptionsMenu;
 	private Object svcIntegration;
 	/** LuckPerms event subscription; typed loosely so this class loads without LuckPerms. */
 	private AutoCloseable titlePermissionRefresh;
@@ -98,8 +100,10 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 		nameTagRefresher = new NameTagRefresher(this, nametagManager);
 		titleRegistry = new TitleRegistry();
 		titleSelectionMenu = new TitleSelectionMenu();
+		characterOptionsMenu = new CharacterOptionsMenu();
 
 		saveDefaultConfig();
+		net.sneakycharactermanager.paper.handlers.character.DeadCharacters.load();
 		registerMagicItems();
         try {
             storageMode = StorageMode.parse(getConfig().getString("storage.backend"));
@@ -151,7 +155,9 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 		getServer().getPluginManager().registerEvents(new ConnectionEventListeners(), this);
 		getServer().getPluginManager().registerEvents(selectionMenu, this);
 		getServer().getPluginManager().registerEvents(titleSelectionMenu, this);
+		getServer().getPluginManager().registerEvents(characterOptionsMenu, this);
 		getServer().getPluginManager().registerEvents(new DeathListener(), this);
+		getServer().getPluginManager().registerEvents(new net.sneakycharactermanager.paper.listeners.DeadCharacterListener(), this);
 		getServer().getPluginManager().registerEvents(new GamemodeEvents(), this);
 		getServer().getPluginManager().registerEvents(new VanishEvents(), this);
 		getServer().getPluginManager().registerEvents(new TeleportEvents(), this);

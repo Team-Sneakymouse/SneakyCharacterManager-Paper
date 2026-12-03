@@ -1,5 +1,6 @@
 package net.sneakycharactermanager.proxy.core;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
 import net.sneakycharactermanager.proxy.common.ProxyPlatform;
 import net.sneakycharactermanager.proxy.common.ProxyServerConnection;
 import net.sneakycharactermanager.proxy.common.SkinContentHash;
@@ -32,6 +33,28 @@ public final class PlayerData {
 
         ensureInitialized();
         storeCharacters();
+        ensureJimmy();
+    }
+
+    /**
+     * Every account has Jimmy, under his fixed ID ({@link JimmyCharacter#id}): added once, and brought back (enabled,
+     * named Jimmy) if anything ever changed him. Skipped for a file this class refuses to write.
+     */
+    private void ensureJimmy() {
+        if (lastPlayedCharacter == null || lastPlayedCharacter.isEmpty()) return;
+        String id = JimmyCharacter.id(playerUUID);
+        CharacterData jimmy = characterMap.get(id);
+        if (jimmy == null) {
+            jimmy = new CharacterData(id, true, JimmyCharacter.NAME, "", JimmyCharacter.SKIN_URL, "", "", "",
+                    JimmyCharacter.SLIM, "", "");
+        } else if (jimmy.enabled() && JimmyCharacter.NAME.equals(jimmy.name())) {
+            return;
+        } else {
+            jimmy.enabled(true);
+            jimmy.name(JimmyCharacter.NAME);
+        }
+        characterMap.put(id, jimmy);
+        saveCharacter(jimmy);
     }
 
     private void ensureInitialized() {
@@ -276,6 +299,10 @@ public final class PlayerData {
     }
 
     public synchronized void setCharacterName(String characterUUID, String name) {
+        if (JimmyCharacter.is(playerUUID, characterUUID)) {
+            platform.logger().warning("Refusing to rename Jimmy [" + playerUUID + "]");
+            return;
+        }
         storeCharacters();
         CharacterData character = characterMap.get(characterUUID);
         if (character == null) {
@@ -287,6 +314,10 @@ public final class PlayerData {
     }
 
     public synchronized void setCharacterEnabled(String characterUUID, boolean enabled) {
+        if (!enabled && JimmyCharacter.is(playerUUID, characterUUID)) {
+            platform.logger().warning("Refusing to delete Jimmy [" + playerUUID + "]");
+            return;
+        }
         storeCharacters();
         CharacterData character = characterMap.get(characterUUID);
         if (character == null) {

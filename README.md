@@ -294,6 +294,13 @@ Titles (proxy file `titles.yml`, not Paper `config.yml`):
 ### Admin commands
 
 - `/charadmin`
+- `/charadmin killable <player> [on|off]`, `/charadmin kill <player>`, `/charadmin revive <characterId>` (console too):
+  dead characters. A Killable character that dies becomes Dead: it can't be loaded (bypass or not), its owner respawns
+  as their Jimmy, and /char shows DEAD in red in the grid and a black-and-red, bloody panel with a DEAD stamp over the
+  portrait. Its revive cost is locked in at death from SneakySDG's `%sneakysdg_networth%` (Monica's money vision).
+  Only Monica's Lifenote app (SneakyMobile → SneakySDG `/lifenoterevive`) or `/charadmin revive` brings it back.
+  Runtime data: `dead-characters.yml` (read by SneakySDG and SneakyMobile; format in `DeadCharacters`) and
+  `killable-characters.txt`, on this server only.
 - `/charprefix`
 - `/charscan <id|name|magicitem> <value>` (scan saved character inventories by material id, display name, or SneakyItems magic-item PDC name, e.g. `magicitem item-characterCrystal`)
 - `/uniform`

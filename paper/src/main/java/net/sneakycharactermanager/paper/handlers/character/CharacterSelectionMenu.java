@@ -5,6 +5,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.*;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 
 import com.sneakyutils.util.DisplayOnlyInventoryHolder;
 import com.sneakyutils.util.InventoryUtility;
@@ -33,9 +34,11 @@ import com.destroystokyo.paper.profile.ProfileProperty;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.TextDecoration;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.CustomModelData;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
-import net.sneakycharactermanager.paper.commands.CommandChar;
 import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
@@ -66,14 +69,16 @@ public class CharacterSelectionMenu implements Listener {
     private static final int COLOR_GOLD = 0xFFD36B;
     private static final int COLOR_INK = 0x342314;
     private static final int COLOR_PALE = 0xC8C8C8;
+    private static final int COLOR_RED = 0xFF3B30;
+    /** SneakyItems' mouse glyphs (font lom:default, which the default font includes), as magic items write them. */
+    static final String LEFT_CLICK = "&f\uE000 ";
+    static final String RIGHT_CLICK = "&f\uE001 ";
+    static final String KEY_F = "&eF ";
 
     /** Masks the opener's own slots as the panel while a /char menu is open. */
     final MenuMask mask = new MenuMask(SneakyCharacterManager.getInstance());
 
     public class CharacterMenuHolder implements DisplayOnlyInventoryHolder {
-
-        protected static String LEFT;
-        protected static String SWAP_OFFHAND;
 
         protected final String playerUUID;
 
@@ -98,10 +103,12 @@ public class CharacterSelectionMenu implements Listener {
         private boolean redrawQueued = false;
 
         boolean updated = false;
+        /** The character picked up with F to move (its ID), or null. */
+        protected String pickedUp;
+        /** The owner's /char order, loading alongside the character list. */
+        private CompletableFuture<List<String>> order;
 
         public CharacterMenuHolder(OfflinePlayer player, Player opener) {
-            setTooltipStrings();
-
             if(player.isOnline()){
                 this.player = (Player) player;
             }else{
@@ -114,6 +121,8 @@ public class CharacterSelectionMenu implements Listener {
             }else{
                 this.playerUUID = this.player.getUniqueId().toString();
             }
+            this.order = this.playerUUID.isEmpty() ? CompletableFuture.completedFuture(List.of())
+                    : CharacterOrder.load(UUID.fromString(this.playerUUID));
             this.shownTitle = title();
             this.inventory = Bukkit.createInventory(this, MENU_SIZE, this.shownTitle);
             fill();
@@ -121,9 +130,21 @@ public class CharacterSelectionMenu implements Listener {
             requestCharacterList();
         }
 
-        protected void setTooltipStrings() {
-            LEFT = "&eL-Click: &bShow, again to play.";
-            SWAP_OFFHAND = "&eF: &bBegin character deletion.";
+        /** The character heads' tooltip lines. */
+        protected List<String> characterHints(Character character) {
+            List<String> lines = new ArrayList<>();
+            lines.add(LEFT_CLICK + (DeadCharacters.isDead(character.getCharacterUUID()) ? "&7Show." : "&7Show, again to play."));
+            if (character.isJimmy()) {
+                lines.add("&8Everyone has a Jimmy. He stays first,");
+                lines.add("&8keeps his name and skin, and needs no slot.");
+            } else if (pickedUp == null) {
+                lines.add(KEY_F + "&7Pick up to move it.");
+            } else if (pickedUp.equals(character.getCharacterUUID())) {
+                lines.add(KEY_F + "&7Put it back.");
+            } else {
+                lines.add(KEY_F + "&7Move " + strip(characterName(pickedUp)) + " here.");
+            }
+            return lines;
         }
 
         protected boolean isAdmin() {
@@ -137,11 +158,13 @@ public class CharacterSelectionMenu implements Listener {
         private void receivedCharacterList(List<Character> characters) {
             if (updated) return;
 
-            this.allCharacters = characters;
-            if (this.selected == null) this.selected = defaultSelection();
-            displayCurrentPage();
-
             updated = true;
+            this.order.whenComplete((order, failure) -> {
+                this.allCharacters = CharacterOrder.sorted(characters, Character::getCharacterUUID, playerUUID,
+                        order == null ? List.of() : order);
+                if (this.selected == null) this.selected = defaultSelection();
+                displayCurrentPage();
+            });
         }
 
         /** The character the owner is playing, if it's in the list, else the first one. */
@@ -189,9 +212,16 @@ public class CharacterSelectionMenu implements Listener {
             return Math.max(1, (slots + CHARS_PER_PAGE - 1) / CHARS_PER_PAGE);
         }
 
+        /** Characters that take a slot: all but Jimmy. */
+        private int usedSlots() {
+            int n = 0;
+            for (Character c : allCharacters) if (!c.isJimmy()) n++;
+            return n;
+        }
+
         private boolean canCreate() {
             return this.getClass().equals(CharacterMenuHolder.class) && this.player != null
-                    && CharacterSlots.max(this.player) > allCharacters.size();
+                    && CharacterSlots.max(this.player) > usedSlots();
         }
 
         /** Puts the page's items into the chest and the panel's into {@link #fake}. */
@@ -213,9 +243,11 @@ public class CharacterSelectionMenu implements Listener {
             }
 
             if (canCreate()) {
-                int openSlots = CharacterSlots.max(this.player) - allCharacters.size();
+                int openSlots = CharacterSlots.max(this.player) - usedSlots();
                 ItemStack create = MenuItems.icon("create", "&2Create Character",
-                        List.of("&7Click to make a new character."));
+                        pickedUp != null ? List.of(LEFT_CLICK + "&7Make a new character.", KEY_F + "&7Move "
+                                + strip(characterName(pickedUp)) + " to the end.")
+                                : List.of(LEFT_CLICK + "&7Make a new character."));
                 int first = FIRST_CHARACTER_SLOT + Math.max(0, endIndex - startIndex);
                 if (allCharacters.size() <= currentPage * CHARS_PER_PAGE) {
                     for (int i = 0; i < openSlots && first + i <= LAST_CHARACTER_SLOT; i++) {
@@ -225,8 +257,8 @@ public class CharacterSelectionMenu implements Listener {
                 }
             }
 
-            if (currentPage > 1) inv.setItem(PREV_BUTTON_SLOT, MenuItems.icon("prev", "&a< Previous Page", List.of()));
-            if (currentPage < pages()) inv.setItem(NEXT_BUTTON_SLOT, MenuItems.icon("next", "&aNext Page >", List.of()));
+            if (currentPage > 1) inv.setItem(PREV_BUTTON_SLOT, MenuItems.icon("prev", "&a< Previous Page", List.of(LEFT_CLICK + "&7Turn the page.")));
+            if (currentPage < pages()) inv.setItem(NEXT_BUTTON_SLOT, MenuItems.icon("next", "&aNext Page >", List.of(LEFT_CLICK + "&7Turn the page.")));
 
             fillPanel();
         }
@@ -266,8 +298,12 @@ public class CharacterSelectionMenu implements Listener {
             if (c == null) return;
             CharacterPanel p = panel(c);
 
-            ItemStack portrait = head(c, "charmenu_portrait");
+            boolean dead = DeadCharacters.isDead(c.getCharacterUUID());
+            ItemStack portrait = head(c, dead ? "charmenu_portrait_dead" : "charmenu_portrait");
             portrait.editMeta(m -> m.displayName(TextUtility.INSTANCE.convertToComponent("&e" + c.getName())));
+            String hat = p.hatNow();
+            if (hat != null) portrait.setData(DataComponentTypes.CUSTOM_MODEL_DATA,
+                    CustomModelData.customModelData().addString(hat).build());
             setFake(7, 1, portrait);
 
             BankBalances.Balance b = p.bank;
@@ -280,14 +316,17 @@ public class CharacterSelectionMenu implements Listener {
                 for (int col = 3; col < 9; col++) setFake(6 + row, col, hover);
             }
 
-            ItemStack play = MenuItems.button(playLabel(c), List.of(isAdmin() ? "&7Open this character's inventory."
-                    : "&7Load " + c.getNameUnformatted() + "."));
+            ItemStack play = MenuItems.button(playLabel(c), dead && !isAdmin()
+                    ? List.of("&7Dead. Only Monica Rupert can bring them back.")
+                    : List.of(LEFT_CLICK + (isAdmin() ? "&7Open this character's inventory." : "&7Load " + c.getNameUnformatted() + ".")));
             for (int col = 0; col < 3; col++) setFake(9, col, play);
 
+            // race: only the race (title and pronouns are on the identity button)
             List<String> race = new ArrayList<>();
-            if (!c.getTitle().isEmpty()) race.add("&7Title: &f" + c.getTitle());
-            String pronouns = CharacterPanel.pronouns(c.getGender());
-            if (!pronouns.isEmpty()) race.add("&7Pronouns: &f" + pronouns);
+            if (!isAdmin()) {
+                String refusal = CharacterOptionsMenu.refusal(this.player, c, true);
+                race.add(refusal == null ? LEFT_CLICK + "&7Change race." : "&8" + refusal);
+            }
             setFake(9, 3, MenuItems.button("&eRace: &f" + (p.race == null ? "..." : p.race), race));
 
             List<String> wanted = new ArrayList<>();
@@ -296,10 +335,17 @@ public class CharacterSelectionMenu implements Listener {
             ItemStack played = MenuItems.button("&ePlayed: &f" + (p.playtime == null ? "..." : Playtime.format(p.playtimeNow())), wanted);
             for (int col = 4; col < 7; col++) setFake(9, col, played);
 
-            String level = p.totalLevel();
-            ItemStack lvl = MenuItems.button("&eTotal level: &f" + (level == null ? "-" : level),
-                    level == null ? List.of("&8Shown while the character is played.") : List.of());
-            for (int col = 7; col < 9; col++) setFake(9, col, lvl);
+            List<String> identity = new ArrayList<>();
+            String title = CharacterOptionsMenu.titleDisplay(c.getTitle());
+            identity.add("&7Title: &f" + (title.isEmpty() ? "none" : title));
+            String pronouns = CharacterPanel.pronouns(c.getGender());
+            identity.add("&7Pronouns: &f" + (pronouns.isEmpty() ? "none" : pronouns));
+            if (!isAdmin()) {
+                String refusal = CharacterOptionsMenu.refusal(this.player, c, false);
+                identity.add(refusal == null ? LEFT_CLICK + "&7Set title and pronouns." : "&8" + refusal);
+            }
+            ItemStack id = MenuItems.button("&eTitle & Pronouns", identity);
+            for (int col = 7; col < 9; col++) setFake(9, col, id);
         }
 
         private String amount(BankBalances.Balance b, long value) {
@@ -310,6 +356,7 @@ public class CharacterSelectionMenu implements Listener {
 
         private String playLabel(Character c) {
             if (isAdmin()) return "&e&lInventory";
+            if (DeadCharacters.isDead(c.getCharacterUUID())) return "&4&lDEAD";
             if (this.player != null && Character.isWearing(this.player, c.getKey())) return "&7Playing";
             return "&a&lPlay";
         }
@@ -323,20 +370,25 @@ public class CharacterSelectionMenu implements Listener {
         private Component title() {
             Character c = selectedCharacter();
             CharacterPanel p = c == null ? null : panel(c);
-            int look = p == null ? 0 : MenuRaces.look(p.race);
+            boolean dead = c != null && DeadCharacters.isDead(c.getCharacterUUID());
+            int look = dead ? MenuRaces.DEAD : p == null ? 0 : MenuRaces.look(p.race);
             MenuText t = new MenuText().screen(look);
             int frame = selectedSlot();
             if (frame >= 0) t.frame(frame / 9, frame % 9);
+            int picked = slotOf(pickedUp);
+            if (picked >= 0 && picked != frame) t.frame(picked / 9, picked % 9);
             t.text(8, 6, isAdmin() ? "Characters (admin)" : "Characters", COLOR_GOLD);
             int pages = pages();
-            if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, COLOR_INK);
+            if (pickedUp != null) {
+                t.center(88, 112, MenuText.fit("Moving " + strip(characterName(pickedUp)), 86), COLOR_INK);
+            } else if (pages > 1) t.center(88, 112, "Page " + currentPage + "/" + pages, COLOR_INK);
             if (c == null) {
                 if (updated || !allCharacters.isEmpty()) return t.build();
                 return t.center(88, 112, "Loading...", COLOR_INK).build();
             }
             String pronouns = CharacterPanel.pronouns(c.getGender());
             int nameMax = 104 - (pronouns.isEmpty() ? 0 : MenuText.width(pronouns) + 4);
-            t.text(64, 128, MenuText.fit(strip(c.getNameUnformatted()), nameMax), COLOR_GOLD);
+            t.text(64, 128, MenuText.fit(strip(c.getNameUnformatted()), nameMax), dead ? COLOR_RED : COLOR_GOLD);
             if (!pronouns.isEmpty()) t.right(168, 128, pronouns, COLOR_PALE);
 
             int ink = MenuRaces.ink(look), label = MenuRaces.label(look);
@@ -345,15 +397,13 @@ public class CharacterSelectionMenu implements Listener {
             coinLine(t, 1, "Silver", b, b == null ? 0 : b.silver(), ink, label);
             coinLine(t, 2, "Gold", b, b == null ? 0 : b.gold(), ink, label);
 
-            String play = isAdmin() ? "INVENTORY"
+            String play = isAdmin() ? "INVENTORY" : dead ? "DEAD"
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
-            t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : 0xFFFFFF);
+            t.center(34, 201, play, play.equals("PLAYING") ? COLOR_PALE : play.equals("DEAD") ? COLOR_RED : 0xFFFFFF);
 
-            // hotbar: race is the icon itself (the art); play time after the clock, total level after the star
+            // hotbar: race and identity are icons (the art); play time after the clock
             String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
             t.text(98, 201, MenuText.fit(played, 32), ink);
-            String level = p.totalLevel();
-            t.right(167, 201, MenuText.fit(level == null ? "-" : level, 16), ink);
             return t.build();
         }
 
@@ -368,10 +418,15 @@ public class CharacterSelectionMenu implements Listener {
 
         /** The chest slot of the shown character on this page, or -1. */
         private int selectedSlot() {
-            if (selected == null) return -1;
+            return slotOf(selected);
+        }
+
+        /** The chest slot of a character on this page, or -1. */
+        private int slotOf(String id) {
+            if (id == null) return -1;
             int start = (currentPage - 1) * CHARS_PER_PAGE;
             for (int i = start; i < Math.min(start + CHARS_PER_PAGE, allCharacters.size()); i++)
-                if (allCharacters.get(i).getCharacterUUID().equals(selected)) return FIRST_CHARACTER_SLOT + i - start;
+                if (allCharacters.get(i).getCharacterUUID().equals(id)) return FIRST_CHARACTER_SLOT + i - start;
             return -1;
         }
 
@@ -386,6 +441,15 @@ public class CharacterSelectionMenu implements Listener {
         }
 
         private boolean addItem(Inventory inventory, Character character, int index) {
+            if (DeadCharacters.isDead(character.getCharacterUUID())) {
+                List<String> lore = new ArrayList<>();
+                lore.add("&cDead. Only Monica Rupert can bring them back.");
+                lore.addAll(characterHints(character));
+                ItemStack dead = MenuItems.icon("dead", "&4" + character.getNameUnformatted() + " &c(DEAD)", lore);
+                dead.editMeta(m -> m.getPersistentDataContainer().set(characterKey, PersistentDataType.STRING, character.getCharacterUUID()));
+                inventory.setItem(index, dead);
+                return true;
+            }
             if (this.getClass().equals(CharacterMenuHolder.class) && this.player != null && !Character.canPlayerLoadCharacter(player, character.getCharacterUUID())) {
                 ItemStack skeletonHead = new ItemStack(Material.SKELETON_SKULL);
                 ItemMeta meta = skeletonHead.getItemMeta();
@@ -406,8 +470,8 @@ public class CharacterSelectionMenu implements Listener {
             SkullMeta skullMeta = (SkullMeta) characterHead.getItemMeta();
             skullMeta.displayName(TextUtility.INSTANCE.convertToComponent("&e" + character.getName()));
             List<Component> lore = new ArrayList<>();
-            lore.add(TextUtility.INSTANCE.convertToComponent(LEFT));
-            lore.add(TextUtility.INSTANCE.convertToComponent(SWAP_OFFHAND));
+            for (String line : characterHints(character))
+                lore.add(TextUtility.INSTANCE.convertToComponent(line).decoration(TextDecoration.ITALIC, false));
             skullMeta.lore(lore);
             skullMeta.getPersistentDataContainer().set(characterKey, PersistentDataType.STRING, character.getCharacterUUID());
             characterHead.setItemMeta(skullMeta);
@@ -447,7 +511,10 @@ public class CharacterSelectionMenu implements Listener {
         protected void clicked(int raw, ClickType click) {
             if (raw >= MENU_SIZE) {
                 int i = raw - MENU_SIZE;
-                if (i >= 27 && i <= 29 && click == ClickType.LEFT && selected != null) playSelected();
+                if (click != ClickType.LEFT || selected == null) return;
+                if (i >= 27 && i <= 29) playSelected();
+                else if (i == 30) openOptions(true);
+                else if (i == 34 || i == 35) openOptions(false);
                 return;
             }
             if (raw == PREV_BUTTON_SLOT && currentPage > 1 && click == ClickType.LEFT) {
@@ -465,6 +532,10 @@ public class CharacterSelectionMenu implements Listener {
                 return;
             }
             String id = slotCharacters.get(raw);
+            if (click == ClickType.SWAP_OFFHAND && raw >= FIRST_CHARACTER_SLOT && raw <= LAST_CHARACTER_SLOT) {
+                reorder(id, raw);
+                return;
+            }
             if (id == null) return;
             if (click == ClickType.LEFT) {
                 if (id.equals(selected)) {
@@ -473,9 +544,59 @@ public class CharacterSelectionMenu implements Listener {
                     selected = id;
                     displayCurrentPage();
                 }
-            } else if (click == ClickType.SWAP_OFFHAND) {
-                deleteCharacter(id);
             }
+        }
+
+        /**
+         * F on a character slot: picks a character up, or puts the picked one down there (on Jimmy: right after him;
+         * on the create slots or past the list: last). F on the picked one again puts it back. Jimmy can't be picked.
+         */
+        private void reorder(String id, int raw) {
+            if (pickedUp == null) {
+                if (id == null) return;
+                Character c = character(id);
+                if (c == null || c.isJimmy()) return;
+                pickedUp = id;
+                displayCurrentPage();
+                return;
+            }
+            String picked = pickedUp;
+            pickedUp = null;
+            if (!picked.equals(id) && character(picked) != null) {
+                int target = (currentPage - 1) * CHARS_PER_PAGE + raw - FIRST_CHARACTER_SLOT;
+                List<String> shown = new ArrayList<>();
+                for (Character c : allCharacters) shown.add(c.getCharacterUUID());
+                List<String> order = CharacterOrder.move(shown, playerUUID, picked, target);
+                CharacterOrder.save(UUID.fromString(playerUUID), order);
+                allCharacters = CharacterOrder.sorted(allCharacters, Character::getCharacterUUID, playerUUID, order);
+            }
+            displayCurrentPage();
+        }
+
+        private Character character(String id) {
+            for (Character c : allCharacters) if (c.getCharacterUUID().equals(id)) return c;
+            return null;
+        }
+
+        /** The race picker (race) or the title and pronouns menu, for the shown character if it may change. */
+        private void openOptions(boolean race) {
+            if (isAdmin() || this.player == null || this.player != this.opener) return;
+            Character c = selectedCharacter();
+            if (c == null) return;
+            String refusal = CharacterOptionsMenu.refusal(this.player, c, race);
+            if (refusal != null) {
+                this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&c" + refusal));
+                return;
+            }
+            String current = race ? panel(c).race : null;
+            Player p = this.player;
+            CharacterKey key = c.getKey();
+            Bukkit.getScheduler().runTask(SneakyCharacterManager.getInstance(), () -> {
+                if (!p.isOnline()) return;
+                CharacterOptionsMenu menu = SneakyCharacterManager.getInstance().characterOptionsMenu;
+                if (race) menu.openRaces(p, key, current);
+                else menu.openIdentity(p, key);
+            });
         }
 
         private void createCharacter() {
@@ -493,27 +614,15 @@ public class CharacterSelectionMenu implements Listener {
                 this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aYou are already playing that character."));
                 return;
             }
+            if (DeadCharacters.isDead(characterUUID)) {
+                this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4That character is dead. Only Monica Rupert can bring them back."));
+                return;
+            }
             if (!Character.canPlayerLoadCharacter(player, characterUUID)) return;
 
             this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aLoading your character... Please Wait..."));
             this.player.closeInventory();
             ProxyMessagingUtil.sendByteArray(this.opener, "selectCharacter", playerUUID, characterUUID);
-        }
-
-        protected void deleteCharacter(String characterUUID) {
-            if (Character.wearerOf(CharacterKey.of(playerUUID, characterUUID)) != null) {
-                this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aYou cannot delete a character that is being played."));
-                return;
-            }
-            Character c = null;
-            for (Character each : allCharacters) if (each.getCharacterUUID().equals(characterUUID)) c = each;
-            String name = c == null ? characterUUID : c.getNameUnformatted();
-
-            this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aDeleting character &b'" + name + "'&a. Type '/char confirm' within 10 seconds to confirm deletion."));
-            Bukkit.getScheduler().runTaskLater(SneakyCharacterManager.getInstance(), () -> {
-                this.player.closeInventory();
-            }, 1);
-            CommandChar.deleteConfirmationMap.put(this.player, System.currentTimeMillis() + ";" + characterUUID);
         }
 
         protected String characterAt(int raw) {
@@ -602,9 +711,8 @@ public class CharacterSelectionMenu implements Listener {
         }
 
         @Override
-        protected void setTooltipStrings() {
-            LEFT = "&eL-Click: &bShow details.";
-            SWAP_OFFHAND = "&eF: &bOpen inventory.";
+        protected List<String> characterHints(Character character) {
+            return List.of(LEFT_CLICK + "&7Show details.", KEY_F + "&7Open inventory.");
         }
 
         @Override

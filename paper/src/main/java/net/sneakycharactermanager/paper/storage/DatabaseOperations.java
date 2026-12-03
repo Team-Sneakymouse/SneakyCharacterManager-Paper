@@ -5,6 +5,7 @@ import java.util.concurrent.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
+import net.sneakycharactermanager.common.JimmyCharacter;
 import net.sneakycharactermanager.common.titles.TitleKeys;
 import net.sneakycharactermanager.proxy.common.SkinContentHash;
 import net.sneakycharactermanager.proxy.common.SkinFetchException;
@@ -139,6 +140,8 @@ public final class DatabaseOperations {
     }
     private CompletableFuture<List<Effect>> update(CharacterRequest.Update r) {
         Object[] v = r.values();
+        // Jimmy keeps his name and can't be deleted (JimmyCharacter); answer with the list as it is.
+        if (jimmyLocked(r)) return snapshot(r.owner()).thenApply(s -> List.of(list(r.owner(), r.owner(), s)));
         CompletableFuture<?> write = switch (r.type()) {
             case 1 -> legacySkin(r.owner(), r.character(), (String)v[0], (String)v[1], (String)v[2], (String)v[3], (Boolean)v[4]);
             case 2 -> store.update(r.owner(), r.character(), "name", v[0]);
@@ -160,6 +163,11 @@ public final class DatabaseOperations {
             }
             effects.add(list(r.owner(), r.owner(), s)); return List.copyOf(effects);
         });
+    }
+    /** A rename or delete of the owner's Jimmy, which storage refuses. */
+    static boolean jimmyLocked(CharacterRequest.Update r) {
+        if (!JimmyCharacter.is(r.owner(), r.character())) return false;
+        return r.type() == 2 || (r.type() == 3 && r.values().length > 0 && Boolean.FALSE.equals(r.values()[0]));
     }
     private CompletableFuture<?> legacySkin(String owner, String character, String url, String uuid, String texture, String signature, boolean slim) {
         if (texture.isEmpty() || signature.isEmpty()) return store.skin(owner, character, "", url, uuid, texture, signature, slim);

@@ -1,5 +1,6 @@
 package net.sneakycharactermanager.proxy.core;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
 import net.sneakycharactermanager.common.titles.TitleKeys;
 import net.sneakycharactermanager.proxy.common.ProxyPlatform;
 import net.sneakycharactermanager.proxy.common.ProxyServerConnection;
@@ -155,7 +156,7 @@ public final class ProxyCore {
                         boolean newEnabled = in.readBoolean();
                         CharacterData character = pd.getCharacter(characterUUID);
                         pd.setCharacterEnabled(characterUUID, newEnabled);
-                        if (!newEnabled && character != null) {
+                        if (!newEnabled && character != null && !JimmyCharacter.is(playerUUID, characterUUID)) {
                             messenger.send(server, "deleteConfirmed", playerUUID, character.name(), characterUUID);
                         }
                         pd.syncCharactersToSelf(server, messenger);

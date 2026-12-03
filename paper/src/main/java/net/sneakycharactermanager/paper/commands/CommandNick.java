@@ -28,6 +28,7 @@ import com.sneakyutils.util.PlayerUtil;
 import com.sneakyutils.signals.ChronicleEvent;
 
 public class CommandNick extends CommandBase {
+    static final String JIMMY = "Jimmy is always Jimmy. Pick another character to use /nick.";
     private static final String CANCELLED = "The name change was cancelled. Please choose another name or contact staff.";
 
     public CommandNick() {
@@ -49,6 +50,10 @@ public class CommandNick extends CommandBase {
             Character character = Character.get(player);
             if (character == null) {
                 player.sendMessage(TextUtility.INSTANCE.convertToComponent("&cSorry! Failed to retrieve character!"));
+                return false;
+            }
+            if (character.isJimmy()) {
+                player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4" + JIMMY));
                 return false;
             }
             openForm(player, character.getKey(), character.getName(), null);
@@ -102,6 +107,7 @@ public class CommandNick extends CommandBase {
         if(character == null) {
             return "Sorry! Failed to retrieve character!";
         }
+        if (character.isJimmy()) return JIMMY;
 
         CharacterNickChangeEvent event = new CharacterNickChangeEvent(player, character.getKey(), character.getName(), nickname);
         Bukkit.getPluginManager().callEvent(event);
