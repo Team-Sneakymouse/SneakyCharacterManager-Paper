@@ -167,8 +167,8 @@ class PostgresIntegrationTest {
         run(new CharacterRequest.Update(owner, second, 2, new Object[]{"<red>Captain &aMouse"}));
         run(new CharacterRequest.Update(owner, third, 3, new Object[]{false}));
         var mine = directory.charactersOf(UUID.fromString(owner)).join();
-        assertEquals(List.of(first, second), mine.stream().map(c -> c.id().toString()).toList());
-        assertEquals("Captain Mouse", mine.get(1).name());
+        assertEquals(List.of(JimmyCharacter.id(owner), first, second), mine.stream().map(c -> c.id().toString()).toList());
+        assertEquals("Captain Mouse", mine.get(2).name());
         var disabled = directory.character(UUID.fromString(third)).join().orElseThrow();
         assertFalse(disabled.enabled());
         assertEquals(owner, disabled.owner().toString());
