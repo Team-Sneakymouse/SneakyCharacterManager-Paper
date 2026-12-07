@@ -193,6 +193,14 @@ public final class SqlStore {
             WHERE character_id = ?::uuid LIMIT 2
             """, List.of(id));
     }
+    /** The owner's last-played character, disabled or not; no row when the owner is unknown or has none. */
+    public CompletableFuture<List<Map<String,Object>>> directoryOfLastPlayed(String owner) {
+        return query("""
+            SELECT c.character_id, c.owner_id, c.name, c.enabled FROM scm.owners o
+            JOIN scm.characters c ON c.owner_id = o.owner_id AND c.character_id = o.last_played_character
+            WHERE o.owner_id = ?::uuid
+            """, List.of(owner));
+    }
     public CompletableFuture<List<Map<String,Object>>> search(String filter) {
         // POSITION rather than LIKE: '%' and '_' are literal user input.
         return query("""

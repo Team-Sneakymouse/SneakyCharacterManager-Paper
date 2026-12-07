@@ -43,6 +43,23 @@ class CharacterDirectoryTest {
         assertFalse(api.statements.getLast().contains("template"));
         assertEquals(List.of(B.toString()), api.bindings.getLast());
     }
+    @Test void sqlDirectoryFindsTheLastPlayedCharacterDisabledOrNot() {
+        SqlStoreTest.Api api = new SqlStoreTest.Api(); api.migrated.complete(2);
+        SqlCharacterDirectory directory = new SqlCharacterDirectory(new SqlStore(api, 5), logger);
+        api.rows = List.of(row(B, "Gone", false));
+        assertEquals(Optional.of(new CharacterInfo(B, OWNER, "Gone", false)), directory.lastPlayed(OWNER).join());
+        assertTrue(api.statements.getLast().contains("c.character_id = o.last_played_character"), api.statements.getLast());
+        assertEquals(List.of(OWNER.toString()), api.bindings.getLast());
+
+        api.rows = List.of();
+        assertEquals(Optional.empty(), directory.lastPlayed(OWNER).join());
+    }
+    @Test void legacyDirectoryHasNoLastPlayedLookup() {
+        var failure = assertThrows(java.util.concurrent.CompletionException.class,
+                () -> new LegacyCharacterDirectory(logger).lastPlayed(OWNER).join());
+        assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+        assertTrue(failure.getCause().getMessage().contains("SneakyDB"), failure.getCause().getMessage());
+    }
     private static Map<String,Object> row(UUID id, String name, boolean enabled) {
         return Map.of("character_id", id.toString(), "owner_id", OWNER.toString(), "name", name, "enabled", enabled);
     }

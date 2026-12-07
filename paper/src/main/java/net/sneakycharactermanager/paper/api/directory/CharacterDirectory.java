@@ -37,6 +37,17 @@ public interface CharacterDirectory {
     CompletableFuture<Optional<CharacterInfo>> character(UUID characterId);
 
     /**
+     * The character the account played last, whether it is online or not and also when that character has been
+     * disabled since. Empty when the account is unknown or has never played a character of its own.
+     * <p>SneakyDB storage only: in legacy proxy mode the future fails with {@link UnsupportedOperationException}.
+     * The default body fails the same way, so implementations written before this method still compile.
+     */
+    default CompletableFuture<Optional<CharacterInfo>> lastPlayed(UUID account) {
+        return CompletableFuture.failedFuture(
+                new UnsupportedOperationException("The last-played lookup needs SCM's SneakyDB storage mode"));
+    }
+
+    /**
      * The registered service, or empty when SCM is not enabled. Callers that only compile against SCM must still
      * guard against {@link LinkageError} when SCM is not installed.
      */

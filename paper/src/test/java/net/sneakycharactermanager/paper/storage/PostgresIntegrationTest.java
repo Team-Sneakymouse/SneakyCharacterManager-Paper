@@ -175,6 +175,21 @@ class PostgresIntegrationTest {
         assertTrue(directory.character(UUID.randomUUID()).join().isEmpty());
         assertTrue(directory.charactersOf(UUID.randomUUID()).join().isEmpty());
     }
+    @Test void directoryKnowsTheLastPlayedCharacterAlsoOnceItIsDisabled() {
+        UUID owner = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var directory = new SqlCharacterDirectory(store, java.util.logging.Logger.getAnonymousLogger());
+        assertTrue(directory.lastPlayed(owner).join().isEmpty()); // an account nobody has seen
+        String first = ((DatabaseOperations.Loaded)run(new CharacterRequest.Join(owner.toString())).getFirst()).character().id();
+        var last = directory.lastPlayed(owner).join().orElseThrow();
+        assertEquals(first, last.id().toString());
+        assertEquals(owner, last.owner());
+        assertTrue(last.enabled());
+        // Disabling it by hand leaves it the last-played one, and the lookup still finds it.
+        store.execute("UPDATE scm.characters SET enabled = false WHERE character_id = ?::uuid", List.of(first)).join();
+        var disabled = directory.lastPlayed(owner).join().orElseThrow();
+        assertEquals(first, disabled.id().toString());
+        assertFalse(disabled.enabled());
+    }
     @Test void characterIdsAreGlobal() throws Exception {
         String player = list(OWNER).characters().getFirst().id();
         store.ensureOwner(OTHER, "Other").join();
