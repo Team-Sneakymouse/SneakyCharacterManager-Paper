@@ -31,6 +31,10 @@ final class SqlCharacterDirectory implements CharacterDirectory {
                 .thenApply(rows -> DirectoryResults.single(characterId, infos(rows), logger));
     }
 
+    @Override public CompletableFuture<Optional<CharacterInfo>> lastPlayed(UUID account) {
+        return store.ready().thenCompose(unused -> store.directoryOfLastPlayed(account.toString()))
+                .thenApply(rows -> infos(rows).stream().findFirst());
+    }
     private static List<CharacterInfo> infos(List<Map<String,Object>> rows) {
         List<CharacterInfo> characters = new ArrayList<>();
         for (Map<String,Object> row : rows)

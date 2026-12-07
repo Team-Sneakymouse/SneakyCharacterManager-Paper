@@ -484,6 +484,7 @@ The prefix is kept on the worn character in memory only, like `/charprefix`: it 
 CharacterDirectory.get().ifPresent(directory -> {
     CompletableFuture<List<CharacterInfo>> mine = directory.charactersOf(accountUuid); // enabled, in menu order
     CompletableFuture<Optional<CharacterInfo>> one = directory.character(characterUuid); // offline, disabled included
+    CompletableFuture<Optional<CharacterInfo>> last = directory.lastPlayed(accountUuid); // SneakyDB mode only
 });
 // record CharacterInfo(UUID id, UUID owner, String name /* plain text */, boolean enabled)
 ```
@@ -492,6 +493,7 @@ CharacterDirectory.get().ifPresent(directory -> {
 - Every call reads the store again, so results include renames made by admins or on other servers. Nothing is cached: cache on your side for frequent callers such as tab completion.
 - Only UUID ids are returned; non-UUID wire values are skipped.
 - **SneakyDB mode:** queries `scm.characters`.
+- `lastPlayed` gives the character the account played last, also when the account is offline or that character has been disabled since. It is empty for an account that is unknown or has never played a character of its own. It reads `scm.owners`, so it works in SneakyDB mode only: in legacy mode the future fails with `UnsupportedOperationException`.
 - **Legacy mode:** a plugin-message round trip to the proxy (`directoryOwner` / `directoryCharacter`), which reads its account files on a background thread. Plugin messages need a player connection, so a lookup fails right away with `IllegalStateException` while nobody is online on that server. A lookup that gets no complete reply, for example from a proxy older than this API, fails with `TimeoutException` after 5 seconds. Update the proxy together with the Paper servers.
 - Renames that don't happen on this server fire no `CharacterNickChangeEvent`; look the character up instead.
 
