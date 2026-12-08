@@ -239,6 +239,21 @@ class GameplayFileReadThroughTest {
     }
 
     @Test
+    void saveAndWaitFailsAndWritesNothingForACharacterItsPlayerNoLongerWears() throws Exception {
+        saved(ownerId, "k", 10);
+        saved(ownerId, "other", 10);
+        Character before = character(wearer, ownerId, "k");
+        before.load();
+        character(wearer, ownerId, "other").load();
+        pending.clear();
+
+        CompletableFuture<Void> saved = before.saveAndWait();
+
+        assertTrue(saved.isCompletedExceptionally());
+        assertTrue(pending.isEmpty());
+    }
+
+    @Test
     void saveAndWaitFailsAndWritesNothingWithoutAWearer() {
         Character listed = new Character(new CharacterKey(ownerId, "k"), null, "Name", "", "", "", "", false, "", "");
 
