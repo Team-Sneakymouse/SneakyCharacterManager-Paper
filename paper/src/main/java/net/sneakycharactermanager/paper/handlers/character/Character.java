@@ -47,6 +47,7 @@ import com.sneakyutils.util.PlayerUtil;
 import com.sneakyutils.signals.ChronicleEvent;
 
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -623,18 +624,46 @@ public class Character {
 	 * nothing while the wearer is in a swap that already saved it ({@link CharacterSwap#blocksSave}).
 	 */
 	public void save() {
-		if (this.player == null) return;
+		saveAndWait();
+	}
+
+	/**
+	 * Like save(), and tells when it is done: the future completes normally once this character's file,
+	 * with the wearer's state as it was when this was called, is on disk. It completes exceptionally when
+	 * nothing was saved (no wearer, or the wearer is in a swap that already saved it) or when the write failed.
+	 * It may complete on any thread.
+	 *
+	 * <p><b>On disk</b> means SCM's file writer wrote the content to a temporary file next to the target, forced it
+	 * to the storage device ({@code FileChannel.force(true)}), and atomically renamed it over the file. The directory
+	 * is not synced, so the rename survives a server crash but is not guaranteed to survive a power loss or OS crash.
+	 *
+	 * <p><b>Thread.</b> Normally the future completes on SCM's single file-writer thread
+	 * ({@code sneakycharacters-file-writer}). It is already complete when this returns if nothing was saved, or if
+	 * the writer no longer accepts writes (SCM disabling). Dependent stages that are not {@code ...Async} run on the
+	 * writer thread and hold up every queued write behind them: hop to the main thread (or another executor) before
+	 * touching Bukkit state or doing anything slow, and never block on the future on the main thread.
+	 *
+	 * <p><b>Order.</b> The writer runs every write, for every file, one at a time in the order they were queued, and
+	 * completes each write's future right after its rename and before it starts the next. So when this future
+	 * completes, the file holds exactly this save's content (barring edits made outside SCM), and a later save of the same character cannot land
+	 * before it. A failed write leaves the previous file in place.
+	 */
+	public CompletableFuture<Void> saveAndWait() {
+		if (this.player == null) {
+			return CompletableFuture.failedFuture(new IllegalStateException("Not saved: " + this.key + " has no wearer"));
+		}
 		if (CharacterSwap.blocksSave(this.player)) {
 			SneakyCharacterManager.getInstance().getLogger().fine("Skipped saving " + this.key + ": "
 					+ this.player.getName() + " is in the middle of a swap");
-			return;
+			return CompletableFuture.failedFuture(new IllegalStateException("Not saved: " + this.key + "'s wearer "
+					+ this.player.getName() + " is in the middle of a swap that already saved it"));
 		}
-		write();
+		return write();
 	}
 
 	/** {@link #save()} without the swap guard: only the swap itself saves a character mid-swap. */
-	void write() {
-		GameplayFile.write(GameplayFile.of(this.key), snapshot().saveToString());
+	CompletableFuture<Void> write() {
+		return GameplayFile.write(GameplayFile.of(this.key), snapshot().saveToString());
 	}
 
 	/** The wearer's live gameplay state, in the gameplay file's format. */
