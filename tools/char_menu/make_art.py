@@ -2,8 +2,7 @@
 
     python tools/char_menu/make_art.py <craftengine-resources root> [mockup.png]
 
-Writes into plugins/sneakycharactermanager-paper/resourcepack/assets/lom of the pack checkout (the look screens' tile
-rows 3-6, textures/font/charmenu/<look>/art_<col>_<row>.png, stayed in resources/systems/resourcepack/assets/lom):
+Writes into plugins/sneakycharactermanager-paper/resourcepack/assets/lom of the pack checkout:
   font/charmenu/art.json, textures/font/charmenu/*      the screen art as title glyphs (32 px tiles + the selected frame)
   textures/item/charmenu/{top,panel,highlight}.png   the same art as items (only for plugin builds before the title art)
   textures/item/charmenu/icon/*.png                  16x16 stat / button icons
@@ -767,7 +766,6 @@ def write_font(lom):
     """lom:charmenu/art: the screen cut into 32 px tiles (the title draws them first, so the text and the slot items go
     over them) and the selected-slot frame. Glyph top = container y 13 - ascent (title at y 6, baseline 7)."""
     tex = lom / "textures/font/charmenu"
-    kept = Path(HUD_ROOT) / "resources/systems/resourcepack/assets/lom/textures/font/charmenu"   # the looks' tile rows 3-6 stayed here
     tex.mkdir(parents=True, exist_ok=True)
     for old in tex.glob("*.png"):
         old.unlink()
@@ -781,15 +779,11 @@ def write_font(lom):
         (tex / race).mkdir(exist_ok=True)
         for old in (tex / race).glob("*.png"):
             old.unlink()
-        if race != DEAD:
-            (kept / race).mkdir(parents=True, exist_ok=True)
-            for old in (kept / race).glob("*.png"):
-                old.unlink()
         for r, c, tile in _tiles(big(screen(race))):
             if r < RACE_FIRST_ROW:
                 continue
             name = f"{race}/art_{c}_{r}.png"
-            tile.save((kept if race != DEAD and r >= 3 else tex) / name)
+            tile.save(tex / name)
             providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
                               "ascent": 13 - r * TILE // SCALE,
                               "chars": [chr(RACE_BASE + i * RACE_STRIDE + (r - RACE_FIRST_ROW) * 6 + c)]})
