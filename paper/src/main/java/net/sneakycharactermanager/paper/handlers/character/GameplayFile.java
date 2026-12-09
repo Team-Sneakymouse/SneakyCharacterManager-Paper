@@ -83,13 +83,17 @@ final class GameplayFile {
                 writeCounts.getOrDefault(path, 0L) == seen ? CompletableFuture.completedFuture(onDisk) : latest(file));
     }
 
-    static void write(File file, String content) {
+    /**
+     * Queues {@code content} for the file. The future completes once the write landed (or failed) and this write's
+     * queue entry is gone; see {@link Character#saveAndWait} for what landed means.
+     */
+    static CompletableFuture<Void> write(File file, String content) {
         file.getParentFile().mkdirs();
         Path path = path(file);
         Queued queued = new Queued(content);
         unwritten.put(path, queued);
         writeCounts.merge(path, 1L, Long::sum);
-        SneakyCharacterManager.getInstance().writeFile(path, content)
+        return SneakyCharacterManager.getInstance().writeFile(path, content)
                 .whenComplete((ignored, failure) -> unwritten.remove(path, queued));
     }
 

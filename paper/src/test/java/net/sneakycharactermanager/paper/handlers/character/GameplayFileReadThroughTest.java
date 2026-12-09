@@ -5,12 +5,15 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -184,6 +187,97 @@ class GameplayFileReadThroughTest {
 
         assertEquals(new Location(null, 30, 2, 0), YamlConfiguration.loadConfiguration(file).getLocation("location"));
         assertEquals(new Location(null, 20, 2, 0), GameplayFile.read(file).getLocation("location"));
+    }
+
+    // --- Character.saveAndWait: a save another plugin can wait for ---
+
+    @Test
+    void saveAndWaitCompletesOnceTheWriteLanded() throws Exception {
+        File file = saved(ownerId, "k", 10);
+        Character worn = character(wearer, ownerId, "k");
+        worn.load();
+        when(wearer.getLocation()).thenReturn(new Location(null, 20, 2, 0));
+
+        CompletableFuture<Void> saved = worn.saveAndWait();
+        assertFalse(saved.isDone(), "the write is held back");
+        flushOldestWrite();
+
+        assertTrue(saved.isDone());
+        assertFalse(saved.isCompletedExceptionally());
+        assertEquals(new Location(null, 20, 2, 0), YamlConfiguration.loadConfiguration(file).getLocation("location"));
+    }
+
+    @Test
+    void anEarlierSaveCompletesWithItsOwnContentOnDiskBeforeTheLaterOne() throws Exception {
+        File file = saved(ownerId, "k", 10);
+        Character worn = character(wearer, ownerId, "k");
+        worn.load();
+        when(wearer.getLocation()).thenReturn(new Location(null, 20, 2, 0));
+        CompletableFuture<Void> first = worn.saveAndWait();
+        when(wearer.getLocation()).thenReturn(new Location(null, 30, 2, 0));
+        CompletableFuture<Void> second = worn.saveAndWait();
+
+        flushOldestWrite();
+
+        assertTrue(first.isDone());
+        assertFalse(second.isDone());
+        assertEquals(new Location(null, 20, 2, 0), YamlConfiguration.loadConfiguration(file).getLocation("location"));
+    }
+
+    @Test
+    void saveAndWaitFailsWhenTheWriteFails() throws Exception {
+        saved(ownerId, "k", 10);
+        Character worn = character(wearer, ownerId, "k");
+        worn.load();
+
+        CompletableFuture<Void> saved = worn.saveAndWait();
+        IOException diskFull = new IOException("disk full");
+        pending.remove(0).future().completeExceptionally(diskFull);
+
+        ExecutionException failure = assertThrows(ExecutionException.class, saved::get);
+        assertSame(diskFull, failure.getCause());
+    }
+
+    @Test
+    void saveAndWaitFailsAndWritesNothingForACharacterItsPlayerNoLongerWears() throws Exception {
+        saved(ownerId, "k", 10);
+        saved(ownerId, "other", 10);
+        Character before = character(wearer, ownerId, "k");
+        before.load();
+        character(wearer, ownerId, "other").load();
+        pending.clear();
+
+        CompletableFuture<Void> saved = before.saveAndWait();
+
+        assertTrue(saved.isCompletedExceptionally());
+        assertTrue(pending.isEmpty());
+    }
+
+    @Test
+    void saveAndWaitFailsAndWritesNothingWithoutAWearer() {
+        Character listed = new Character(new CharacterKey(ownerId, "k"), null, "Name", "", "", "", "", false, "", "");
+
+        CompletableFuture<Void> saved = listed.saveAndWait();
+
+        assertTrue(saved.isCompletedExceptionally());
+        assertTrue(pending.isEmpty());
+    }
+
+    @Test
+    void saveAndWaitFailsAndWritesNothingWhileASwapHasAlreadySavedTheWearer() throws Exception {
+        saved(ownerId, "k", 10);
+        Character worn = character(wearer, ownerId, "k");
+        worn.load();
+        flushWrites();
+        try (MockedStatic<CharacterSwap> swap = mockStatic(CharacterSwap.class, CALLS_REAL_METHODS)) {
+            swap.when(() -> CharacterSwap.blocksSave(wearer)).thenReturn(true);
+            when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
+
+            CompletableFuture<Void> saved = worn.saveAndWait();
+
+            assertTrue(saved.isCompletedExceptionally());
+            assertTrue(pending.isEmpty());
+        }
     }
 
     /** Bug: the nametag was set before the body was mapped to the new character, so it showed the previous one's title. */
