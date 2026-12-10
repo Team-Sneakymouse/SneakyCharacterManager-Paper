@@ -236,7 +236,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 
 	/** Own MagicsSpells-style item defs under resources/magic-items.yml; PDC namespace stays magicspells. */
 	private void registerMagicItems() {
-		saveResource("magic-items.yml", false);
+		saveResource("magic-items.yml", true); // jar copy wins: item edits must reach servers
 		SneakyItemsAPI.clearOwner(this);
 		int n = SneakyItemsAPI.registerMagicItemsFile(this, "magicspells",
 				new File(getDataFolder(), "magic-items.yml"));
