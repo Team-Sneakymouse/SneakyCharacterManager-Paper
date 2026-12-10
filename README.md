@@ -464,6 +464,20 @@ Bukkit.getServicesManager().register(TalkingNameplateLookup.class,
 - While a lookup is registered, SVC's empty end-of-talk packet lights no plate, since it can't say which body it belongs to.
 - SCM uses the highest-priority registration and drops it when it is unregistered (Bukkit unregisters a plugin's services when it disables). With none registered, plates behave as before.
 
+## Wallet lookup (Paper API)
+
+The `/char` menu has one wallet row. SCM shows the amount that the registered `net.sneakycharactermanager.paper.api.wallet.WalletLookup` returns (SneakyEconomy registers one). SCM does not depend on the economy:
+
+```java
+Bukkit.getServicesManager().register(WalletLookup.class,
+        character -> balanceLater(character).thenApply(money -> Optional.of(textOf(money))),
+        plugin, ServicePriority.Normal);
+```
+
+- SCM asks on the main thread, each time the menu shows a character, and takes the highest-priority registration. The returned future may complete on any thread.
+- The answer is the text to show, already written by the economy. It may contain the money symbols U+ED60..U+ED64, which the menu draws with the pack font `lom:charmenu/money_143` (`tools/char_menu/make_art.py`). Any other character outside printable ASCII is drawn as `?`.
+- Until the answer arrives, and when no lookup is registered, the answer is empty, the future fails or the lookup throws, the row shows no amount.
+
 ## Name prefix (Paper API)
 
 `net.sneakycharactermanager.paper.api.character.CharacterNamePrefix` reads and sets the prefix `/charprefix` sets, on the main thread:

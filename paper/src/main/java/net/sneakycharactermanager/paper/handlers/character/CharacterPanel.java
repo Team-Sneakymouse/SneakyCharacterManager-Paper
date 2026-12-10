@@ -3,6 +3,9 @@ package net.sneakycharactermanager.paper.handlers.character;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -13,11 +16,11 @@ import org.bukkit.entity.Player;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
-import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
+import net.sneakycharactermanager.paper.api.wallet.WalletLookup;
 import net.sneakycharactermanager.paper.handlers.character.menu.Variables;
 
 /**
- * What the /char panel shows for one character. Race, play time and bank load asynchronously; each is null
+ * What the /char panel shows for one character. Race, play time and wallet load asynchronously; each is null
  * until it's here, and the menu redraws as each arrives ({@code onChange}, main thread). Total level and wanted stars
  * exist only for a character someone is playing right now, so they're read (PlaceholderAPI) only for that one.
  */
@@ -30,7 +33,8 @@ final class CharacterPanel {
     final CharacterKey key;
     String race;
     Long playtime;
-    BankBalances.Balance bank;
+    /** The wallet as the economy writes it ({@link WalletLookup}); stays null without an answer. */
+    String wallet;
 
     CharacterPanel(CharacterKey key) {
         this.key = key;
@@ -44,10 +48,12 @@ final class CharacterPanel {
             race = values.isEmpty() ? "?" : raceOf(values);
             onChange.run();
         }));
-        BankBalances.of(key.owner(), key.characterId()).whenComplete((b, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
-            bank = b == null ? BankBalances.Balance.UNKNOWN : b;
-            onChange.run();
-        }));
+        walletOf(Bukkit.getServicesManager().load(WalletLookup.class), key.characterId()).thenAccept(text -> {
+            if (text != null) Bukkit.getScheduler().runTask(plugin, () -> {
+                wallet = text;
+                onChange.run();
+            });
+        });
         Player wearer = Character.wearerOf(key);
         Character worn = wearer == null ? null : Character.get(wearer);
         if (worn != null && worn.getKey().equals(key)) {
@@ -94,6 +100,22 @@ final class CharacterPanel {
         if (p == null || !SneakyCharacterManager.getInstance().papiActive) return null;
         String out = PlaceholderAPI.setPlaceholders(p, text);
         return out == null || out.equals(text) || out.isBlank() ? null : out.trim();
+    }
+
+    /**
+     * What {@code lookup} (the registered {@link WalletLookup}, or null) answers for a character: the text to show, or
+     * null for no amount (no lookup, an id that is not a UUID, an empty answer, a failure). Never fails.
+     */
+    static CompletableFuture<String> walletOf(WalletLookup lookup, String characterId) {
+        if (lookup == null) return CompletableFuture.completedFuture(null);
+        CompletableFuture<Optional<String>> answer;
+        try {
+            answer = lookup.wallet(UUID.fromString(characterId));
+        } catch (RuntimeException e) {
+            return CompletableFuture.completedFuture(null);
+        }
+        if (answer == null) return CompletableFuture.completedFuture(null);
+        return answer.handle((text, failure) -> failure != null || text == null ? null : text.orElse(null));
     }
 
     static long playtimeIn(String gameplayFile) {

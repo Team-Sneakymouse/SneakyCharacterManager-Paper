@@ -10,8 +10,8 @@ Writes into plugins/sneakycharactermanager-paper/resourcepack/assets/lom of the 
 
 Layout (container GUI px, 6-row chest = 176 x 222; must match CharacterSelectionMenu and MenuText):
   y 0..125: title band, character slots rows 0-4 (y 18 + 18r), row 5 = prev (col 1) / page text / next (col 8)
-  y 125..222: name band, portrait box (cols 0-2 of the player's rows, y 139/157/175), stat rows (icon col 3, text x 82),
-         hotbar (y 197): Play button (cols 0-2) and penny / silver / gold coins drawn in the art (cols 3, 5, 7)
+  y 125..222: name band, portrait box (cols 0-1 of the player's rows 6-7), race and title wells (row 8), the wallet row
+         (row 6, coin well col 2, text from x 64), hotbar (y 197): Play button (cols 0-2) and the play time strip
 The art is drawn by the container title (font lom:charmenu/art), not by items: the client draws the title before the
 slots, so item art covered every line of text.
 Minecraft style: flat colours, one pixel size, no noise.
@@ -81,9 +81,9 @@ def frame(d, w, h, top=True):
     rect(d, 4, 4 if top else 0, w - 5, h - 5, BG)
 
 
-def coin(d, x, y, kind):
-    """A 16x16 coin icon with its top left at (x, y): flat colours, one pixel size."""
-    dark, mid, light = COINS[kind]
+def coin(d, x, y):
+    """A 16x16 gold coin icon with its top left at (x, y): flat colours, one pixel size."""
+    dark, mid, light = COIN
     rows = [
         "................",
         "................",
@@ -108,11 +108,7 @@ def coin(d, x, y, kind):
                 d.point((x + i, y + j), fill=pal[ch])
 
 
-COINS = {
-    "penny": ((122, 66, 28), (184, 115, 51), (232, 170, 104)),
-    "silver": ((120, 124, 138), (196, 198, 210), (244, 246, 252)),
-    "gold": ((176, 116, 18), (240, 190, 50), (255, 236, 140)),
-}
+COIN = ((176, 116, 18), (240, 190, 50), (255, 236, 140))
 
 # Real slot positions (top left of the 16x16 item), 6-row chest: chest rows y 18 + 18r, the player's rows 139 + 18i,
 # the hotbar 197. A well is drawn one px up and left of its slot.
@@ -227,7 +223,7 @@ def drip(d, x, y, length, w=2):
 
 def blood(im):
     """The dead panel's blood marks: drips off the seam and the accent lines, splats in the corners and on the frame.
-    Kept off the coin and played strips' text rows (y 141..150, 159..168, 177..186, 199..208 at x 82..167)."""
+    Kept off the wallet and played strips' text rows (y 141..150, 199..208 at x 82..167)."""
     d = ImageDraw.Draw(im)
     for x, length in ((14, 5), (30, 9), (47, 3), (72, 7), (118, 4), (151, 8), (165, 3)):
         drip(d, x, 125, length)   # off the seam with the chest, over the name band
@@ -291,10 +287,9 @@ def swell(d, x, y, s):
 
 # The panel (must match CharacterSelectionMenu.title()/fillPanel()):
 #   name band y 126..136; the portrait box over the 2 x 2 slots of cols 0-1, rows 6-7 (x 7..42, y 138..173); under it
-#   (row 8) the race well (col 0) and the title & pronouns well (col 1); rows 6-8 right: penny / silver / gold, a coin
-#   well at col 2 and a wide strip (x 62..168) for the amounts; hotbar: Play (cols 0-2), play time strip (x 61..168,
-#   clock at 62).
-COIN_STRIP = (62, 168)
+#   (row 8) the race well (col 0) and the title & pronouns well (col 1); row 6 right: the wallet, a coin well at col 2
+#   and a wide strip (x 62..168) for the amount; hotbar: Play (cols 0-2), play time strip (x 61..168, clock at 62).
+WALLET_STRIP = (62, 168)
 PLAYED_STRIP = (61, 168)
 PORTRAIT_BOX = (7, 138, 42, 173)
 
@@ -325,12 +320,11 @@ def draw_panel(im, s):
         im.alpha_composite(icon(*ICONS["race"]), (8, yr + 1))
     swell(d, 25, yr, s)
     im.alpha_composite(icon(*ICONS["identity"]), (26, yr + 1))
-    # coin rows
-    for i, kind in enumerate(("penny", "silver", "gold")):
-        y = INV_Y - 1 + 18 * i
-        swell(d, 43, y, s)
-        coin(d, 44, y + 1, kind)
-        rect(d, COIN_STRIP[0], y + 1, COIN_STRIP[1], y + 16, s["strip"])
+    # the wallet row (row 6): a coin well and the strip for the amount; rows 7 and 8 stay page
+    y = INV_Y - 1
+    swell(d, 43, y, s)
+    coin(d, 44, y + 1)
+    rect(d, WALLET_STRIP[0], y + 1, WALLET_STRIP[1], y + 16, s["strip"])
     rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, s["accent"])  # divider above the hotbar
     # Play button over the hotbar's cols 0-2
     y = HOTBAR_Y - 1
@@ -794,6 +788,35 @@ def write_font(lom):
     path = lom / "font/charmenu/art.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"providers": providers}, ensure_ascii=True, indent=1) + "\n", encoding="utf-8", newline="\n")
+    write_money_fonts(lom)
+
+
+# ---------------------------------------------------------------- money symbols (must match menu/MenuText.java)
+# SneakyEconomy's money symbols, U+ED60 on in this order (its core/Lom.java), and their 8 x 8 PNGs, which its
+# tools/money_glyphs.py writes into the pack's plugins/sneakyeconomy folder.
+MONEY = ["gold", "silver", "penny", "dragon_coin", "street_cred"]
+FIRST_SYMBOL = 0xED60
+MONEY_GLYPHS = [8, 7, 6, 8, 8]   # opaque columns of each PNG: MenuText.SYMBOL_GLYPHS
+WALLET_LINE = 143                # CharacterSelectionMenu.WALLET_Y: the only line MenuText draws symbols on
+MONEY_TEX = "plugins/sneakyeconomy/resourcepack/assets/lom/textures/font/money"
+
+
+def money_font(y):
+    """lom:charmenu/money_<y>: the symbols for text on line y of the line fonts (glyph top at container y, baseline at
+    y + 7). Each symbol's bottom row rests on that baseline, as in the default font: top at y - 1."""
+    return {"providers": [{"type": "bitmap", "file": f"lom:font/money/{name}.png", "height": 8, "ascent": 13 - (y - 1),
+                           "chars": [chr(FIRST_SYMBOL + i)]} for i, name in enumerate(MONEY)]}
+
+
+def write_money_fonts(lom):
+    for i, name in enumerate(MONEY):
+        im = Image.open(Path(HUD_ROOT) / MONEY_TEX / f"{name}.png").convert("RGBA")
+        assert im.size == (8, 8), (name, im.size)
+        assert im.getchannel("A").getbbox()[2] == MONEY_GLYPHS[i], f"{name}: width changed, update MONEY_GLYPHS and MenuText"
+    for old in (lom / "font/charmenu").glob("money_*.json"):
+        old.unlink()
+    path = lom / f"font/charmenu/money_{WALLET_LINE}.json"
+    path.write_text(json.dumps(money_font(WALLET_LINE), ensure_ascii=True, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 # ---------------------------------------------------------------- mock-up
@@ -806,12 +829,23 @@ def font_drawer(pack):
               5, 4, 5, 5, 2, 4, 5, 4, 5, 5, 5, 5, 5, 5, 4, 4, 5, 5, 6, 5, 5, 4, 3, 2, 2, 4, 4, 2, 4, 4, 4, 4, 4, 3, 4, 4, 2,
               2, 4, 2, 6, 4, 4, 4, 4, 3, 4, 3, 4, 4, 6, 4, 4, 4, 3, 2, 3, 4]
 
+    symbols = [big(Image.open(Path(pack) / MONEY_TEX / f"{name}.png").convert("RGBA")) for name in MONEY]
+
+    def symbol(ch):
+        i = ord(ch) - FIRST_SYMBOL
+        return i if 0 <= i < len(MONEY) else None
+
     def width(s):
-        return sum(widths[ord(c) - 32] for c in s)
+        return sum(MONEY_GLYPHS[symbol(c)] + 2 if symbol(c) is not None else widths[ord(c) - 32] for c in s)
 
     def draw(img, x, y, s, color):
-        """img is the 4x screen; x, y container px. The sheet is 4 texels per container px."""
+        """img is the 4x screen; x, y container px. The sheet is 4 texels per container px. A money symbol as MenuText
+        draws it: 1 px gap, its own colours with its top 1 px above the text's, the client's 1 px gap."""
         for ch in s:
+            if symbol(ch) is not None:
+                img.alpha_composite(symbols[symbol(ch)], ((x + 1) * 4, (y - 1) * 4))
+                x += MONEY_GLYPHS[symbol(ch)] + 2
+                continue
             if ch != " ":
                 i = chars.index(ch)
                 g = sheet.crop(((i % 16) * cell, (i // 16) * cell, (i % 16 + 1) * cell, (i // 16 + 1) * cell))
@@ -878,6 +912,10 @@ public final class MenuRaces {{
 """, encoding="utf-8", newline=chr(10))
 
 
+_G, _S, _P = (chr(FIRST_SYMBOL + i) for i in range(3))
+SAMPLE_WALLETS = ["13.1k" + _G, "5" + _G + "20" + _P, "0" + _G, "999" + _G + "49" + _S + "49" + _P, "1.31M" + _G, "37" + _S]
+
+
 def mockup(pack, out):
     """Every look side by side, with sample text where CharacterSelectionMenu.title() draws it."""
     global HUD_ROOT
@@ -908,10 +946,10 @@ def mockup(pack, out):
             shot.alpha_composite(icon(*ICONS["dead"]), (8 + 18 * 2, 18))
         texts.append((64, 128, race or "no race", GOLD))
         texts.append((168 - width("he/him"), 128, "he/him", (200, 200, 200)))
-        for i, (lab, amt) in enumerate((("Pennies", "1,234,567,890"), ("Silver", "48,213"), ("Gold", "7"))):
-            y = INV_Y + 18 * i + 4
-            texts.append((64, y, lab, s["label"]))
-            texts.append((167 - width(amt), y, amt, s["ink"]))
+        # the wallet row: MoneyText's short form, a different amount per look
+        amt = SAMPLE_WALLETS[n % len(SAMPLE_WALLETS)]
+        texts.append((64, WALLET_LINE, "Wallet", s["label"]))
+        texts.append((167 - width(amt), WALLET_LINE, amt, s["ink"]))
         play = "DEAD" if race == DEAD else "PLAY"
         texts.append((34 - width(play) // 2, HOTBAR_Y + 4, play, (255, 59, 48) if race == DEAD else (255, 255, 255)))
         texts.append((PLAYED_STRIP[0] + 19, HOTBAR_Y + 4, "12h 34m", s["ink"]))
