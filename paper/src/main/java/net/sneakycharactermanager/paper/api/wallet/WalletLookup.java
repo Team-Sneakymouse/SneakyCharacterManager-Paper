@@ -16,8 +16,9 @@ import java.util.concurrent.CompletableFuture;
  *         myPlugin, ServicePriority.Normal);
  * }</pre>
  *
- * SCM asks the highest-priority registration each time the menu shows a character, and none once it is
- * unregistered, which Bukkit does when the registering plugin disables.
+ * SCM asks the highest-priority registration once per character each time /char opens, when that character is
+ * first shown, and keeps the answer while the menu stays open: an amount can be out of date until /char is opened
+ * again. It asks none once the lookup is unregistered, which Bukkit does when the registering plugin disables.
  */
 @FunctionalInterface
 public interface WalletLookup {

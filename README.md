@@ -474,7 +474,7 @@ Bukkit.getServicesManager().register(WalletLookup.class,
         plugin, ServicePriority.Normal);
 ```
 
-- SCM asks on the main thread, each time the menu shows a character, and takes the highest-priority registration. The returned future may complete on any thread.
+- SCM asks on the main thread, once per character each time `/char` opens (when that character is first shown), and takes the highest-priority registration. It keeps the answer while the menu stays open, so an amount can be out of date until `/char` is opened again. The returned future may complete on any thread.
 - The answer is the text to show, already written by the economy. It may contain the money symbols U+ED60..U+ED64, which the menu draws with the pack font `lom:charmenu/money_143` (`tools/char_menu/make_art.py`). Any other character outside printable ASCII is drawn as `?`.
 - Until the answer arrives, and when no lookup is registered, the answer is empty, the future fails or the lookup throws, the row shows no amount.
 

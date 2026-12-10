@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -70,7 +71,17 @@ class CharacterPanelTest {
 		assertEquals(Key.key("lom", "charmenu/money_143"), symbol.font());
 		assertEquals(TextColor.color(0xFFFFFF), symbol.color());
 		assertEquals(Key.key("lom", "leaderboards/menu/line_143"), find(title, "1").font());
+
+		// right() ends with the pen exactly at the edge: text there needs no pen shift after the last symbol
+		List<Component> parts = new MenuText().right(167, 143, "5" + SYMBOLS_ENDING_ON_PENNY, 0).text(167, 143, "A", 0)
+				.build().children();
+		assertEquals("A", ((TextComponent) parts.get(parts.size() - 1)).content().substring(0, 1));
+		assertEquals(SYMBOLS_ENDING_ON_PENNY.substring(SYMBOLS_ENDING_ON_PENNY.length() - 1),
+				((TextComponent) parts.get(parts.size() - 2)).content());
 	}
+
+	/** Every symbol, then digits, ending on the penny symbol. */
+	private static final String SYMBOLS_ENDING_ON_PENNY = "\uED6012\uED6134\uED63\uED64\uED62";
 
 	@Test
 	void walletRowShowsNoNumberWithoutAnAnswer() {
