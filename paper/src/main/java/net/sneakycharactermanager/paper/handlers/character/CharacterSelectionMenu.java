@@ -37,7 +37,6 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
-import net.sneakycharactermanager.paper.handlers.character.menu.BankBalances;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuRaces;
@@ -286,7 +285,7 @@ public class CharacterSelectionMenu implements Listener {
         }
 
         /**
-         * The panel's items: the portrait and invisible tooltip buttons over the art (coin rows, Play, race / played /
+         * The panel's items: the portrait and invisible tooltip buttons over the art (wallet row, Play, race / played /
          * level). Everything else that's seen is art or text in {@link #title()}: the player's slots here are fakes the
          * client may drop on a click (they'd vanish), and the hotbar row also shows in the HUD.
          */
@@ -304,15 +303,8 @@ public class CharacterSelectionMenu implements Listener {
             setFake(7, 0, named);
             setFake(7, 1, named);
 
-            BankBalances.Balance b = p.bank;
-            String note = "&8Wallet";
-            String[] coins = {"&6Pennies: &f" + amount(b, b == null ? 0 : b.penny()),
-                    "&7Silver: &f" + amount(b, b == null ? 0 : b.silver()),
-                    "&eGold: &f" + amount(b, b == null ? 0 : b.gold())};
-            for (int row = 0; row < 3; row++) {
-                ItemStack hover = MenuItems.button(coins[row], List.of(note));
-                for (int col = 2; col < 9; col++) setFake(6 + row, col, hover);
-            }
+            ItemStack wallet = MenuItems.button(p.wallet == null ? "&eWallet" : "&eWallet: &f" + p.wallet, List.of());
+            for (int col = 2; col < 9; col++) setFake(6, col, wallet);
 
             ItemStack play = MenuItems.button(playLabel(c), dead && !isAdmin()
                     ? List.of("&7Dead. Only Monica Rupert can bring them back.")
@@ -344,12 +336,6 @@ public class CharacterSelectionMenu implements Listener {
             }
             ItemStack id = MenuItems.button("&eTitle & Pronouns", identity);
             setFake(8, 1, id);
-        }
-
-        private String amount(BankBalances.Balance b, long value) {
-            if (b == null) return "...";
-            if (!b.known()) return "?";
-            return String.format(Locale.ROOT, "%,d", value);
         }
 
         private String playLabel(Character c) {
@@ -390,10 +376,7 @@ public class CharacterSelectionMenu implements Listener {
             if (!pronouns.isEmpty()) t.right(168, 128, pronouns, COLOR_PALE);
 
             int ink = MenuRaces.ink(look), label = MenuRaces.label(look);
-            BankBalances.Balance b = p.bank;
-            coinLine(t, 0, "Pennies", b, b == null ? 0 : b.penny(), ink, label);
-            coinLine(t, 1, "Silver", b, b == null ? 0 : b.silver(), ink, label);
-            coinLine(t, 2, "Gold", b, b == null ? 0 : b.gold(), ink, label);
+            walletLine(t, p.wallet, ink, label);
 
             String play = isAdmin() ? "INVENTORY" : dead ? "DEAD"
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
@@ -403,15 +386,6 @@ public class CharacterSelectionMenu implements Listener {
             String played = p.playtime == null ? "..." : Playtime.format(p.playtimeNow());
             t.text(80, 201, MenuText.fit(played, 86), ink);
             return t.build();
-        }
-
-        /** Coin row i (0..2): the label on the left, the whole amount right-aligned, shortened only if it can't fit. */
-        private void coinLine(MenuText t, int i, String name, BankBalances.Balance b, long value, int ink, int label) {
-            int y = 143 + 18 * i;
-            t.text(64, y, name, label);
-            int room = 167 - 64 - MenuText.width(name) - 4;
-            String full = amount(b, value);
-            t.right(167, y, MenuText.width(full) <= room ? full : MenuText.fit(shortAmount(b, value), room), ink);
         }
 
         /** The chest slot of the shown character on this page, or -1. */
@@ -426,16 +400,6 @@ public class CharacterSelectionMenu implements Listener {
             for (int i = start; i < Math.min(start + CHARS_PER_PAGE, allCharacters.size()); i++)
                 if (allCharacters.get(i).getCharacterUUID().equals(id)) return FIRST_CHARACTER_SLOT + i - start;
             return -1;
-        }
-
-        private String shortAmount(BankBalances.Balance b, long v) {
-            if (b == null) return "..";
-            if (!b.known()) return "?";
-            if (v >= 1_000_000_000_000L) return (v / 1_000_000_000_000L) + "t";
-            if (v >= 1_000_000_000L) return (v / 1_000_000_000L) + "b";
-            if (v >= 1_000_000) return (v / 1_000_000) + "m";
-            if (v >= 10_000) return (v / 1000) + "k";
-            return String.valueOf(v);
         }
 
         private boolean addItem(Inventory inventory, Character character, int index) {
@@ -641,6 +605,20 @@ public class CharacterSelectionMenu implements Listener {
             // Do not cancel skins on menu close. They are valuable as pre-cached data
             // and might be shared with background preloaders.
         }
+    }
+
+    /** The wallet row's text line (container y; the pack's money font for it is make_art.py's WALLET_LINE). */
+    static final int WALLET_Y = 143;
+
+    /**
+     * The wallet row: the label on the left and, once there is one, the amount right-aligned as the economy wrote it
+     * ({@link CharacterPanel#wallet}), cut only if it can't fit. Without an amount, no number.
+     */
+    static void walletLine(MenuText t, String wallet, int ink, int label) {
+        String name = "Wallet";
+        t.text(64, WALLET_Y, name, label);
+        if (wallet == null) return;
+        t.right(167, WALLET_Y, MenuText.fit(wallet, 167 - 64 - MenuText.width(name) - 4), ink);
     }
 
     /** Colour codes and similar markup out of a name or title, for the line fonts (plain ASCII). */

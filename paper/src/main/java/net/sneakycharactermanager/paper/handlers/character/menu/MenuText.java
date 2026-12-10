@@ -27,6 +27,15 @@ public final class MenuText {
         2, 4, 2, 6, 4, 4, 4, 4, 3, 4, 3, 4, 4, 6, 4, 4, 4, 3, 2, 3, 4
     };
 
+    /**
+     * SneakyEconomy's money symbols (gold, silver, penny, Dragon Coin, Street Cred), as its MoneyText writes amounts.
+     * They are drawn in {@code lom:charmenu/money_<y>} (tools/char_menu/make_art.py), the pack's 8 x 8
+     * {@code lom:font/money/*.png} with the glyph's bottom on the line font's baseline; the pack has that font only for
+     * the lines make_art.py lists (the wallet row). SYMBOL_GLYPHS are the glyphs' widths (opaque columns), in order.
+     */
+    private static final char FIRST_SYMBOL = '\uED60';
+    private static final int[] SYMBOL_GLYPHS = {8, 7, 6, 8, 8};
+
     private static final Key ART_FONT = Key.key("lom", "charmenu/art");
     private static final TextColor WHITE = TextColor.color(0xFFFFFF);
     /** The art: 176 x 222 container px cut into 32 px tiles, 6 per row (the last 16 px wide), 7 rows (the last 30 tall). */
@@ -43,9 +52,28 @@ public final class MenuText {
     public MenuText text(int x, int y, String text, int color) {
         moveTo(x);
         String clean = clean(text);
-        title = title.append(Component.text(kerned(clean)).font(line(y)).color(TextColor.color(color)));
-        pen += width(clean);
+        int start = 0;
+        for (int i = 0; i <= clean.length(); i++) {
+            if (i < clean.length() && !isSymbol(clean.charAt(i))) continue;
+            if (i > start) {
+                String run = clean.substring(start, i);
+                title = title.append(Component.text(kerned(run)).font(line(y)).color(TextColor.color(color)));
+                pen += width(run);
+            }
+            if (i < clean.length()) symbol(y, clean.charAt(i));
+            start = i + 1;
+        }
         return this;
+    }
+
+    /**
+     * A money symbol: 1 px gap, the glyph in its own colours (white leaves them as they are), and the client's 1 px
+     * gap after it, which stays (no KERN).
+     */
+    private void symbol(int y, char symbol) {
+        moveTo(pen + 1);
+        title = title.append(Component.text(symbol).font(money(y)).color(WHITE));
+        pen += SYMBOL_GLYPHS[symbol - FIRST_SYMBOL] + 1;
     }
 
     public MenuText right(int x, int y, String text, int color) {
@@ -114,11 +142,15 @@ public final class MenuText {
         pen = x;
     }
 
-    /** Only the fonts' glyphs: printable ASCII; anything else becomes '?'. */
+    /** Only the fonts' glyphs: printable ASCII and the money symbols; anything else becomes '?'. */
     static String clean(String text) {
         StringBuilder b = new StringBuilder(text.length());
-        for (char c : text.toCharArray()) b.append(c >= 32 && c <= 126 ? c : '?');
+        for (char c : text.toCharArray()) b.append(c >= 32 && c <= 126 || isSymbol(c) ? c : '?');
         return b.toString();
+    }
+
+    private static boolean isSymbol(char c) {
+        return c >= FIRST_SYMBOL && c < FIRST_SYMBOL + SYMBOL_GLYPHS.length;
     }
 
     private static String kerned(String text) {
@@ -132,7 +164,7 @@ public final class MenuText {
 
     public static int width(String text) {
         int w = 0;
-        for (char c : clean(text).toCharArray()) w += WIDTHS[c - 32];
+        for (char c : clean(text).toCharArray()) w += isSymbol(c) ? SYMBOL_GLYPHS[c - FIRST_SYMBOL] + 2 : WIDTHS[c - 32];
         return w;
     }
 
@@ -146,5 +178,9 @@ public final class MenuText {
 
     private static Key line(int y) {
         return Key.key("lom", "leaderboards/menu/line_" + Math.max(FIRST_LINE, Math.min(LAST_LINE, y)));
+    }
+
+    private static Key money(int y) {
+        return Key.key("lom", "charmenu/money_" + y);
     }
 }
