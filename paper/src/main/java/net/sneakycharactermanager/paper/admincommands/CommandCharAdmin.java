@@ -17,6 +17,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import com.sneakyutils.util.TextUtility;
 
@@ -61,8 +62,9 @@ public class CommandCharAdmin extends CommandBaseAdmin {
     private static final List<String> SUBCOMMANDS = List.of("killable", "kill", "revive");
 
     /**
-     * Dead characters (console too): {@code killable <player> [on|off]} marks the character the player wears Killable
-     * (dying makes it Dead), {@code kill <player>} makes it Dead now, {@code revive <characterId>} clears Dead.
+     * Dead characters (console too): {@code killable <player|characterId> [on|off]} marks the character the player
+     * wears, or the character with that ID (offline too), Killable (dying makes it Dead; never a Jimmy),
+     * {@code kill <player>} makes it Dead now, {@code revive <characterId>} clears Dead.
      */
     private boolean dead(CommandSender sender, String[] args) {
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -81,6 +83,10 @@ public class CommandCharAdmin extends CommandBaseAdmin {
         // killable by character ID: offline characters too (Monica's Lifenote marks her phone contacts Perma)
         if (sub.equals("killable") && target == null && isCharacterId(args[1])) {
             String id = args[1];
+            if (JimmyCharacter.isAnyJimmy(id)) {
+                sender.sendMessage(TextUtility.INSTANCE.convertToComponent("&cJimmy can't die: he's always there to fall back on."));
+                return false;
+            }
             if (DeadCharacters.isDead(id)) {
                 sender.sendMessage(TextUtility.INSTANCE.convertToComponent("&c" + id + " is dead already."));
                 return false;

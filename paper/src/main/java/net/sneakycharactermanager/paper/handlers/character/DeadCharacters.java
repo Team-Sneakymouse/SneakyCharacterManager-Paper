@@ -93,10 +93,14 @@ public final class DeadCharacters {
         return null;
     }
 
-    /** Redraws the wearer's nameplate and tells other plugins (main thread only). */
+    /** Redraws the wearer's nameplate and tells other plugins, on the main thread. */
     private static void changedKillable(String characterId, boolean on, boolean died) {
         SneakyCharacterManager plugin = SneakyCharacterManager.getInstance();
-        if (plugin == null || !Bukkit.isPrimaryThread()) return;
+        if (plugin == null) return;
+        if (!Bukkit.isPrimaryThread()) {
+            Bukkit.getScheduler().runTask(plugin, () -> changedKillable(characterId, on, died));
+            return;
+        }
         Player p = wearer(characterId);
         if (p != null) {
             Character c = Character.get(p);
