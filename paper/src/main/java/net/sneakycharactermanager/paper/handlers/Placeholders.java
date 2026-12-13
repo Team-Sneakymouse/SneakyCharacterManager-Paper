@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.handlers.character.Character;
+import net.sneakycharactermanager.paper.handlers.character.DeadCharacters;
 import net.sneakycharactermanager.paper.handlers.character.Gender;
 import net.sneakycharactermanager.paper.handlers.skins.SkinQueue;
 
@@ -80,6 +81,8 @@ public class Placeholders extends PlaceholderExpansion {
 			return character.getSkin();
 		} else if (placeholder.equals("character_slim")) {
 			return character.isSlim() + "";
+		} else if (placeholder.equals("character_perma")) {
+			return String.valueOf(DeadCharacters.isKillable(character.getCharacterUUID()));
 		} else if (placeholder.equals("character_name_prefix")) {
 			return character.getNamePrefix();
 		} else if (placeholder.equals("character_gender")) {

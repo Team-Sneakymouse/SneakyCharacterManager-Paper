@@ -19,6 +19,11 @@ class DeadCharactersTest {
         assertEquals(1, DeadCharacters.cost("0"));
         assertEquals(1235, DeadCharacters.cost("1234.6"));
         assertEquals(1_100_000, DeadCharacters.cost("1,100,000"));
+        // capped at 115 million (Rob, 2026-12-13)
+        assertEquals(115_000_000, DeadCharacters.cost("115000001"));
+        assertEquals(115_000_000, DeadCharacters.cost("9e30"));
+        assertEquals(115_000_000, DeadCharacters.capCost(400_000_000));
+        assertEquals(1, DeadCharacters.capCost(-5));
     }
 
     @Test
