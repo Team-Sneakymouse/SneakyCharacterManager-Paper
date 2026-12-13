@@ -40,6 +40,19 @@ public final class JimmyCharacter {
         return owner != null && is(owner.toString(), characterId);
     }
 
+    /**
+     * True if {@code characterId} is some account's Jimmy, owner unknown: Jimmy IDs are name-based (version 3) UUIDs,
+     * every other character ID is random (version 4).
+     */
+    public static boolean isAnyJimmy(String characterId) {
+        if (characterId == null) return false;
+        try {
+            return UUID.fromString(characterId.trim()).version() == 3;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     /** True if a skin URL (http or https, any host form) is Jimmy's skin texture. */
     public static boolean isJimmySkin(String url) {
         return url != null && url.trim().endsWith("/" + TEXTURE_HASH);

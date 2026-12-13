@@ -376,8 +376,19 @@ public class Character {
 		this.namePrefix = namePrefix == null ? "" : namePrefix;
 	}
 
+	/**
+	 * The nameplate name. A Perma (Killable) character's name is a red/black/red gradient with a skull in front, after
+	 * any other prefix (a paladin's badge) (Rob, 2026-12-13).
+	 */
 	public String getDisplayName() {
-		return (this.namePrefix == null ? "" : this.namePrefix) + this.name + getGenderSuffix();
+		String prefix = this.namePrefix == null ? "" : this.namePrefix;
+		if (DeadCharacters.isKillable(this.characterUUID)) return prefix + permaName(getNameUnformatted()) + getGenderSuffix();
+		return prefix + this.name + getGenderSuffix();
+	}
+
+	/** The Perma look: a dark red skull, then the plain name in a red/black/red gradient. */
+	static String permaName(String plainName) {
+		return "<#B00000>\u2620</#B00000> <gradient:#FF1E1E:#120000:#FF1E1E>" + plainName.replace("<", "") + "</gradient>";
 	}
 
 	public String getNameUnformatted() {

@@ -17,6 +17,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+import net.sneakycharactermanager.common.JimmyCharacter;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import com.sneakyutils.util.TextUtility;
 
@@ -25,7 +26,7 @@ public class CommandCharAdmin extends CommandBaseAdmin {
     public CommandCharAdmin() {
         super("charadmin");
         this.description = "Switch between your different characters!";
-        this.setUsage("/charadmin <playerName> | killable <player> [on|off] | kill <player> | revive <characterId>");
+        this.setUsage("/charadmin <playerName> | killable <player|characterId> [on|off] | kill <player> | revive <characterId>");
     }
 
     @Override
@@ -61,8 +62,9 @@ public class CommandCharAdmin extends CommandBaseAdmin {
     private static final List<String> SUBCOMMANDS = List.of("killable", "kill", "revive");
 
     /**
-     * Dead characters (console too): {@code killable <player> [on|off]} marks the character the player wears Killable
-     * (dying makes it Dead), {@code kill <player>} makes it Dead now, {@code revive <characterId>} clears Dead.
+     * Dead characters (console too): {@code killable <player|characterId> [on|off]} marks the character the player
+     * wears, or the character with that ID (offline too), Killable (dying makes it Dead; never a Jimmy),
+     * {@code kill <player>} makes it Dead now, {@code revive <characterId>} clears Dead.
      */
     private boolean dead(CommandSender sender, String[] args) {
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -76,8 +78,24 @@ public class CommandCharAdmin extends CommandBaseAdmin {
             sender.sendMessage(TextUtility.INSTANCE.convertToComponent("&aRevived &b" + entry.name() + "&a."));
             return true;
         }
-        if (args.length < 2) return usage(sender, sub.equals("kill") ? "/charadmin kill <player>" : "/charadmin killable <player> [on|off]");
+        if (args.length < 2) return usage(sender, sub.equals("kill") ? "/charadmin kill <player>" : "/charadmin killable <player|characterId> [on|off]");
         Player target = Bukkit.getPlayerExact(args[1]);
+        // killable by character ID: offline characters too (Monica's Lifenote marks her phone contacts Perma)
+        if (sub.equals("killable") && target == null && isCharacterId(args[1])) {
+            String id = args[1];
+            if (JimmyCharacter.isAnyJimmy(id)) {
+                sender.sendMessage(TextUtility.INSTANCE.convertToComponent("&cJimmy can't die: he's always there to fall back on."));
+                return false;
+            }
+            if (DeadCharacters.isDead(id)) {
+                sender.sendMessage(TextUtility.INSTANCE.convertToComponent("&c" + id + " is dead already."));
+                return false;
+            }
+            boolean on = args.length >= 3 ? args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("true") : !DeadCharacters.isKillable(id);
+            DeadCharacters.setKillable(id, on);
+            sender.sendMessage(TextUtility.INSTANCE.convertToComponent(on ? "&cCharacter " + id + " is now Killable." : "&aCharacter " + id + " is no longer Killable."));
+            return true;
+        }
         Character c = target == null ? null : Character.get(target);
         if (c == null) {
             sender.sendMessage(TextUtility.INSTANCE.convertToComponent("&c" + args[1] + " isn't online playing a character."));
@@ -102,6 +120,15 @@ public class CommandCharAdmin extends CommandBaseAdmin {
                 ? "&c" + name + " is now Killable: if they die, they stay dead until Monica revives them."
                 : "&a" + name + " is no longer Killable."));
         return true;
+    }
+
+    private static boolean isCharacterId(String s) {
+        try {
+            java.util.UUID.fromString(s);
+            return s.length() == 36;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private boolean usage(CommandSender sender, String usage) {

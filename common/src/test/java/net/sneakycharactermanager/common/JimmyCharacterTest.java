@@ -29,6 +29,14 @@ class JimmyCharacterTest {
     }
 
     @Test
+    void anyJimmyIsRecognisedWithoutItsOwner() {
+        assertTrue(JimmyCharacter.isAnyJimmy(JimmyCharacter.id("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")));
+        assertFalse(JimmyCharacter.isAnyJimmy(UUID.randomUUID().toString()));
+        assertFalse(JimmyCharacter.isAnyJimmy("not-a-uuid"));
+        assertFalse(JimmyCharacter.isAnyJimmy(null));
+    }
+
+    @Test
     void jimmySkinMatchesHttpAndHttps() {
         assertTrue(JimmyCharacter.isJimmySkin(JimmyCharacter.SKIN_URL));
         assertTrue(JimmyCharacter.isJimmySkin(JimmyCharacter.SKIN_URL.replace("http:", "https:")));

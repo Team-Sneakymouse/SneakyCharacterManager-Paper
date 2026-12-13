@@ -14,7 +14,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -34,6 +36,9 @@ public final class DeadCharacters {
     /** One dead character, as SneakySDG and SneakyMobile read it. */
     public record Entry(String characterId, UUID owner, String name, String skin, boolean slim, String texture,
                         String signature, long cost, long died) {}
+
+    /** The most a revive ever costs, in doom clock seconds (Rob, 2026-12-13). */
+    public static final long MAX_COST = 115_000_000L;
 
     private static final Map<String, Entry> dead = Collections.synchronizedMap(new LinkedHashMap<>());
     private static final Set<String> killable = Collections.synchronizedSet(new LinkedHashSet<>());
@@ -73,16 +78,44 @@ public final class DeadCharacters {
         return characterId != null && killable.contains(characterId);
     }
 
+    /** Marks a character Killable (Perma) or not; its wearer's nameplate shows it at once. */
     public static void setKillable(String characterId, boolean on) {
         boolean changed = on ? killable.add(characterId) : killable.remove(characterId);
-        if (changed) saveKillable();
+        if (!changed) return;
+        saveKillable();
+        changedKillable(characterId, on, false);
+    }
+
+    /** The online player wearing the character, or null. */
+    public static Player wearer(String characterId) {
+        for (Character c : Character.getAll())
+            if (c.getCharacterUUID().equals(characterId) && c.getPlayer() != null && c.getPlayer().isOnline()) return c.getPlayer();
+        return null;
+    }
+
+    /** Redraws the wearer's nameplate and tells other plugins, on the main thread. */
+    private static void changedKillable(String characterId, boolean on, boolean died) {
+        SneakyCharacterManager plugin = SneakyCharacterManager.getInstance();
+        if (plugin == null) return;
+        if (!Bukkit.isPrimaryThread()) {
+            Bukkit.getScheduler().runTask(plugin, () -> changedKillable(characterId, on, died));
+            return;
+        }
+        Player p = wearer(characterId);
+        if (p != null) {
+            Character c = Character.get(p);
+            if (c != null && plugin.nametagManager != null) plugin.nametagManager.nicknamePlayer(p, c.getDisplayName());
+        }
+        Bukkit.getPluginManager().callEvent(new KillableChangeEvent(characterId, on, died, p));
     }
 
     /** Marks a character Dead (it stops being Killable). */
     public static void markDead(Entry entry) {
         dead.put(entry.characterId(), entry);
-        if (killable.remove(entry.characterId())) saveKillable();
+        boolean was = killable.remove(entry.characterId());
+        if (was) saveKillable();
         saveDead();
+        if (was) changedKillable(entry.characterId(), false, true);
     }
 
     /** Clears Dead; false if it wasn't dead. */
@@ -92,17 +125,22 @@ public final class DeadCharacters {
         return true;
     }
 
-    /** The cost to revive for a money-vision worth: whole doom clock seconds, at least 1. */
+    /** The cost to revive for a money-vision worth: whole doom clock seconds, 1 to {@link #MAX_COST}. */
     public static long cost(String networth) {
         if (networth == null) return 1;
         String digits = networth.trim().replace(",", "");
         try {
             double v = Double.parseDouble(digits);
             if (Double.isNaN(v) || v < 1) return 1;
-            return v >= Long.MAX_VALUE ? Long.MAX_VALUE : Math.round(v);
+            return v >= MAX_COST ? MAX_COST : Math.round(v);
         } catch (NumberFormatException e) {
             return 1;
         }
+    }
+
+    /** A cost between 1 and {@link #MAX_COST} (older entries were locked in uncapped). */
+    public static long capCost(long cost) {
+        return Math.max(1, Math.min(MAX_COST, cost));
     }
 
     static Map<String, Entry> parse(String yaml) throws InvalidConfigurationException {
@@ -119,7 +157,7 @@ public final class DeadCharacters {
                 continue;
             }
             out.put(id, new Entry(id, owner, s.getString("name", ""), s.getString("skin", ""), s.getBoolean("slim"),
-                    s.getString("texture", ""), s.getString("signature", ""), Math.max(1, s.getLong("cost", 1)),
+                    s.getString("texture", ""), s.getString("signature", ""), capCost(s.getLong("cost", 1)),
                     s.getLong("died")));
         }
         return out;
@@ -129,7 +167,7 @@ public final class DeadCharacters {
     static String serialize(List<Entry> entries) {
         YamlConfiguration y = new YamlConfiguration();
         y.options().setHeader(List.of("Dead characters (SneakyCharacterManager runtime data; SneakySDG and SneakyMobile read it).",
-                "cost: doom clock seconds to revive, locked in at death."));
+                "cost: doom clock seconds to revive, locked in at death, at most 115,000,000."));
         for (Entry e : entries) {
             ConfigurationSection s = y.createSection(e.characterId());
             s.set("owner", e.owner().toString());
