@@ -11,12 +11,14 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.api.wallet.WalletLookup;
+import net.sneakycharactermanager.paper.handlers.character.menu.UrealmsCards;
 import net.sneakycharactermanager.paper.handlers.character.menu.Variables;
 
 /**
@@ -35,6 +37,8 @@ final class CharacterPanel {
     Long playtime;
     /** The wallet as the economy writes it ({@link WalletLookup}); stays null without an answer. */
     String wallet;
+    /** The two URealms cards, drawn once the race is known. */
+    private List<ItemStack> cards;
 
     CharacterPanel(CharacterKey key) {
         this.key = key;
@@ -64,6 +68,12 @@ final class CharacterPanel {
                 onChange.run();
             }));
         }
+    }
+
+    /** The URealms cards under the wallet ({@link UrealmsCards}), or none while the race is loading. */
+    List<ItemStack> cards() {
+        if (cards == null && race != null) cards = UrealmsCards.of(race, key.characterId());
+        return cards == null ? List.of() : cards;
     }
 
     /** Live play time of a worn character, so reopening the menu shows the current total. */

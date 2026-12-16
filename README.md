@@ -493,6 +493,10 @@ The wallet row is also a button: with a `net.sneakycharactermanager.paper.api.wa
 - `open(player, back)` runs on the main thread, outside inventory events. `back` opens the calling screen again.
 - Any plugin can open the wallet from a menu of its own: `Bukkit.getServicesManager().load(WalletScreen.class)` (the purses of SneakyWishes do).
 
+### URealms cards
+
+Under the wallet row `/char` shows two URealms cards, 3 x 2 slots each. A dragon has two attribute or cornerstone cards, picked by the character's UUID, so each character always has the same two (hover for the words). Every other race shows two card backs. The cards come from SneakySocialGames (optional, `urealmsApi()` by reflection); without it dragons show backs too.
+
 ## Name prefix (Paper API)
 
 `net.sneakycharactermanager.paper.api.character.CharacterNamePrefix` reads and sets the prefix `/charprefix` sets, on the main thread:

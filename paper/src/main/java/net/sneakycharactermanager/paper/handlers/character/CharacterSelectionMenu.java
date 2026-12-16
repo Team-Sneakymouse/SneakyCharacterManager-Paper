@@ -42,6 +42,7 @@ import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuRaces;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuText;
+import net.sneakycharactermanager.paper.handlers.character.menu.UrealmsCards;
 import net.sneakycharactermanager.paper.handlers.skins.SkinApplyContext;
 import net.sneakycharactermanager.paper.handlers.skins.SkinApplyService;
 import net.sneakycharactermanager.paper.handlers.skins.SkinCache;
@@ -306,6 +307,15 @@ public class CharacterSelectionMenu implements Listener {
 
             ItemStack wallet = MenuItems.button(p.wallet == null ? "&eWallet" : "&eWallet: &f" + p.wallet, walletHints(c));
             for (int col = 2; col < 9; col++) setFake(6, col, wallet);
+
+            // the URealms cards: 3 x 2 slots each under the wallet strip (cols 3-5 and 6-8, rows 7-8). The model fills its
+            // box from the top middle slot; the rest only carry the tooltip
+            List<ItemStack> cards = p.cards();
+            for (int n = 0; n < cards.size(); n++) {
+                ItemStack card = cards.get(n), unseen = UrealmsCards.unseen(card);
+                for (int row = 7; row <= 8; row++)
+                    for (int col = 0; col < 3; col++) setFake(row, 3 + 3 * n + col, row == 7 && col == 1 ? card : unseen);
+            }
 
             ItemStack play = MenuItems.button(playLabel(c), dead && !isAdmin()
                     ? List.of("&7Dead. Only Monica Rupert can bring them back.")

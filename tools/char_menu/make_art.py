@@ -320,7 +320,8 @@ def draw_panel(im, s):
         im.alpha_composite(icon(*ICONS["race"]), (8, yr + 1))
     swell(d, 25, yr, s)
     im.alpha_composite(icon(*ICONS["identity"]), (26, yr + 1))
-    # the wallet row (row 6): a coin well and the strip for the amount; rows 7 and 8 stay page
+    # the wallet row (row 6): a coin well and the strip for the amount; rows 7 and 8 stay page, under the
+    # two URealms cards (menu/UrealmsCards.java, cols 3-5 and 6-8)
     y = INV_Y - 1
     swell(d, 43, y, s)
     coin(d, 44, y + 1)
