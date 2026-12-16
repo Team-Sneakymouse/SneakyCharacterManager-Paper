@@ -486,6 +486,13 @@ Bukkit.getServicesManager().register(WalletLookup.class,
 - The answer is the text to show, already written by the economy. It may contain the money symbols U+ED60..U+ED64, which the menu draws with the pack font `lom:charmenu/money_143` (`tools/char_menu/make_art.py`). Any other character outside printable ASCII is drawn as `?`.
 - Until the answer arrives, and when no lookup is registered, the answer is empty, the future fails or the lookup throws, the row shows no amount.
 
+### Wallet screen
+
+The wallet row is also a button: with a `net.sneakycharactermanager.paper.api.wallet.WalletScreen` registered (SneakyNPCs registers one), a left-click on it opens the wallet of the character being played, and closing that screen comes back to `/char`. The row of a character nobody is playing, and the admin menu's, only show the amount.
+
+- `open(player, back)` runs on the main thread, outside inventory events. `back` opens the calling screen again.
+- Any plugin can open the wallet from a menu of its own: `Bukkit.getServicesManager().load(WalletScreen.class)` (the purses of SneakyWishes do).
+
 ## Name prefix (Paper API)
 
 `net.sneakycharactermanager.paper.api.character.CharacterNamePrefix` reads and sets the prefix `/charprefix` sets, on the main thread:

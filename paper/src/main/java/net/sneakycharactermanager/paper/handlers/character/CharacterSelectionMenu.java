@@ -37,6 +37,7 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
+import net.sneakycharactermanager.paper.api.wallet.WalletScreen;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuRaces;
@@ -303,7 +304,7 @@ public class CharacterSelectionMenu implements Listener {
             setFake(7, 0, named);
             setFake(7, 1, named);
 
-            ItemStack wallet = MenuItems.button(p.wallet == null ? "&eWallet" : "&eWallet: &f" + p.wallet, List.of());
+            ItemStack wallet = MenuItems.button(p.wallet == null ? "&eWallet" : "&eWallet: &f" + p.wallet, walletHints(c));
             for (int col = 2; col < 9; col++) setFake(6, col, wallet);
 
             ItemStack play = MenuItems.button(playLabel(c), dead && !isAdmin()
@@ -477,6 +478,7 @@ public class CharacterSelectionMenu implements Listener {
                 if (i >= 27 && i <= 29) playSelected();
                 else if (i == 18) openOptions(true);
                 else if (i == 19) openOptions(false);
+                else if (i >= 2 && i <= 8) openWallet();
                 return;
             }
             if (raw == PREV_BUTTON_SLOT && currentPage > 1 && click == ClickType.LEFT) {
@@ -533,6 +535,30 @@ public class CharacterSelectionMenu implements Listener {
                 allCharacters = CharacterOrder.sorted(allCharacters, Character::getCharacterUUID, playerUUID, order);
             }
             displayCurrentPage();
+        }
+
+        /** Whether the wallet row opens a wallet: the player's own menu, on the character they wear, and a screen for it. */
+        private boolean canOpenWallet(Character c) {
+            return c != null && !isAdmin() && this.player != null && this.player == this.opener
+                    && Character.isWearing(this.player, c.getKey())
+                    && Bukkit.getServicesManager().isProvidedFor(WalletScreen.class);
+        }
+
+        private List<String> walletHints(Character c) {
+            if (canOpenWallet(c)) return List.of(LEFT_CLICK + "&7Open the wallet.");
+            if (isAdmin() || !Bukkit.getServicesManager().isProvidedFor(WalletScreen.class)) return List.of();
+            return List.of("&8Play this character to open the wallet.");
+        }
+
+        /** The wallet of the character being played ({@link WalletScreen}); closing it comes back here. */
+        private void openWallet() {
+            if (!canOpenWallet(selectedCharacter())) return;
+            Player p = this.player;
+            Bukkit.getScheduler().runTask(SneakyCharacterManager.getInstance(), () -> {
+                WalletScreen screen = Bukkit.getServicesManager().load(WalletScreen.class);
+                if (screen == null || !p.isOnline() || p.getOpenInventory().getTopInventory().getHolder(false) != this) return;
+                screen.open(p, () -> SneakyCharacterManager.getInstance().selectionMenu.openMenu(p));
+            });
         }
 
         private Character character(String id) {
