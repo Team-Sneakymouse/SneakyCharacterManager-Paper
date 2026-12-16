@@ -1,6 +1,10 @@
 """Pack art for the /char menu (SneakyCharacterManager), and a mock-up of the whole screen.
 
-    python tools/char_menu/make_art.py <craftengine-resources root> [mockup.png]
+    python tools/char_menu/make_art.py <craftengine-resources root> [races.png [one.png [cards.png]]]
+
+races.png: every look side by side; one.png: the raceless one alone. cards.png: the preview SneakySocialGames'
+tools/urealms-cards/build_panel_card.py draws with three ids (a dragon's two cards, then "back"); without it the card
+slots stay empty.
 
 Writes into plugins/sneakycharactermanager-paper/resourcepack/assets/lom of the pack checkout:
   font/charmenu/art.json, textures/font/charmenu/*      the screen art as title glyphs (32 px tiles + the selected frame)
@@ -11,7 +15,8 @@ Writes into plugins/sneakycharactermanager-paper/resourcepack/assets/lom of the 
 Layout (container GUI px, 6-row chest = 176 x 222; must match CharacterSelectionMenu and MenuText):
   y 0..125: title band, character slots rows 0-4 (y 18 + 18r), row 5 = prev (col 1) / page text / next (col 8)
   y 125..222: name band, portrait box (cols 0-1 of the player's rows 6-7), race and title wells (row 8), the wallet row
-         (row 6, coin well col 2, text from x 64), hotbar (y 197): Play button (cols 0-2) and the play time strip
+         (row 6, coin well col 2, text from x 64), two URealms card slots of 3 x 2 slots under it (rows 7-8,
+         cols 3-5 and 6-8), hotbar (y 197): Play button (cols 0-2) and the play time strip
 The art is drawn by the container title (font lom:charmenu/art), not by items: the client draws the title before the
 slots, so item art covered every line of text.
 Minecraft style: flat colours, one pixel size, no noise.
@@ -223,7 +228,7 @@ def drip(d, x, y, length, w=2):
 
 def blood(im):
     """The dead panel's blood marks: drips off the seam and the accent lines, splats in the corners and on the frame.
-    Kept off the wallet and played strips' text rows (y 141..150, 199..208 at x 82..167)."""
+    Kept off the wallet and played strips' text rows (y 141..150, 199..208 at x 82..167) and off the card slots."""
     d = ImageDraw.Draw(im)
     for x, length in ((14, 5), (30, 9), (47, 3), (72, 7), (118, 4), (151, 8), (165, 3)):
         drip(d, x, 125, length)   # off the seam with the chest, over the name band
@@ -275,14 +280,15 @@ def nine_slice(src, w, h, c=5):
     return out
 
 
-def swell(d, x, y, s):
-    """well() in a style's colours."""
+def swell(d, x, y, s, cols=1, rows=1):
+    """well() in a style's colours, over cols x rows slots."""
     dark, mid, light = s["well"]
-    rect(d, x, y, x + 17, y + 17, mid)
-    rect(d, x, y, x + 16, y, dark)
-    rect(d, x, y, x, y + 16, dark)
-    rect(d, x + 1, y + 17, x + 17, y + 17, light)
-    rect(d, x + 17, y + 1, x + 17, y + 17, light)
+    x1, y1 = x + 18 * cols - 1, y + 18 * rows - 1
+    rect(d, x, y, x1, y1, mid)
+    rect(d, x, y, x1 - 1, y, dark)
+    rect(d, x, y, x, y1 - 1, dark)
+    rect(d, x + 1, y1, x1, y1, light)
+    rect(d, x1, y + 1, x1, y1, light)
 
 
 # The panel (must match CharacterSelectionMenu.title()/fillPanel()):
@@ -292,6 +298,10 @@ def swell(d, x, y, s):
 WALLET_STRIP = (62, 168)
 PLAYED_STRIP = (61, 168)
 PORTRAIT_BOX = (7, 138, 42, 173)
+# the two URealms card slots, 3 x 2 slots each: their top left corners. The cards are items (menu/UrealmsCards.java),
+# SneakySocialGames' lom:horizontal_card_panel: CARD_SIZE px, centred in the slot so its frame shows all around.
+CARD_SLOTS = ((61, 156), (115, 156))
+CARD_SIZE = (46.4, 32.48)   # 2.9 x (16, 11.2): SCALE in its tools/urealms-cards/build_panel_card.py
 
 
 def draw_panel(im, s):
@@ -320,12 +330,13 @@ def draw_panel(im, s):
         im.alpha_composite(icon(*ICONS["race"]), (8, yr + 1))
     swell(d, 25, yr, s)
     im.alpha_composite(icon(*ICONS["identity"]), (26, yr + 1))
-    # the wallet row (row 6): a coin well and the strip for the amount; rows 7 and 8 stay page, under the
-    # two URealms cards (menu/UrealmsCards.java, cols 3-5 and 6-8)
+    # the wallet row (row 6): a coin well and the strip for the amount; under it the two card slots
     y = INV_Y - 1
     swell(d, 43, y, s)
     coin(d, 44, y + 1)
     rect(d, WALLET_STRIP[0], y + 1, WALLET_STRIP[1], y + 16, s["strip"])
+    for cx, cy in CARD_SLOTS:
+        swell(d, cx, cy, s, 3, 2)
     rect(d, 5, HOTBAR_Y - 3, W - 6, HOTBAR_Y - 3, s["accent"])  # divider above the hotbar
     # Play button over the hotbar's cols 0-2
     y = HOTBAR_Y - 1
@@ -367,8 +378,11 @@ def screen(race=None):
     rect(d, 46, 110, 135, 121, s["strip"])
     draw_panel(im, s)
     if race == DEAD:
+        slots = [(x, y, x + 54, y + 36) for x, y in CARD_SLOTS]
+        clean = [im.crop(box).tobytes() for box in slots]
         blood(im)
         blood_top(im)
+        assert clean == [im.crop(box).tobytes() for box in slots], "blood on a card slot"
     return im
 
 
@@ -917,13 +931,14 @@ _G, _S, _P = (chr(FIRST_SYMBOL + i) for i in range(3))
 SAMPLE_WALLETS = ["13.1k" + _G, "5" + _G + "20" + _P, "0" + _G, "999" + _G + "49" + _S + "49" + _P, "1.31M" + _G, "37" + _S]
 
 
-def mockup(pack, out):
+def mockup(pack, out, one=None, cards=None):
     """Every look side by side, with sample text where CharacterSelectionMenu.title() draws it."""
     global HUD_ROOT
     HUD_ROOT = pack
     draw0, width = font_drawer(pack)
     looks = [None] + RACES + [DEAD]
     skins = sorted(Path(__file__).resolve().parents[4].joinpath("knowledge/world/reference/npc-skins").glob("*.png"))[:6]
+    dealt = cards and [Image.open(cards).convert("RGBA").crop((1000 * i, 0, 1000 * i + 1000, 700)) for i in range(3)]
     cols = 5
     sheet_rows = (len(looks) + cols - 1) // cols
     big_img = Image.new("RGBA", ((W + 8) * cols * 4 + 32, (222 + 8) * sheet_rows * 4 + 32), (24, 24, 28, 255))
@@ -956,14 +971,20 @@ def mockup(pack, out):
         texts.append((PLAYED_STRIP[0] + 19, HOTBAR_Y + 4, "12h 34m", s["ink"]))
         ox, oy = 16 + (n % cols) * (W + 8) * 4, 16 + (n // cols) * (222 + 8) * 4
         big_img.alpha_composite(big(shot), (ox, oy))
+        for i, (x, y) in enumerate(CARD_SLOTS if dealt else ()):
+            w, h = (round(v * 4) for v in CARD_SIZE)
+            card = dealt[i if race == "dragon" else 2].resize((w, h), Image.BOX)
+            big_img.alpha_composite(card, (ox + (x + 27) * 4 - w // 2, oy + (y + 18) * 4 - h // 2))
         for x, y, t, color in texts:
             draw0(big_img, x + ox // 4, y + oy // 4, t, color)
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     big_img.save(out)
+    if one:
+        big_img.crop((0, 0, (W + 8) * 4, (222 + 8) * 4)).save(one)
 
 
 if __name__ == "__main__":
     write_pack(sys.argv[1])
     write_java()
     if len(sys.argv) > 2:
-        mockup(sys.argv[1], sys.argv[2])
+        mockup(sys.argv[1], *sys.argv[2:5])
