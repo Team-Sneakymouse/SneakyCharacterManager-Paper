@@ -56,6 +56,7 @@ public class DeadCharacterListener implements Listener {
 
     /** If the body wears a dead character of its own: tell them and load their Jimmy (after {@code delay} ticks). */
     public static void toJimmyIfDead(Player player, long delay) {
+        if (DeadCharacters.isPlayableDead()) return;   // another plugin keeps the dead by their body instead
         Character c = Character.get(player);
         if (c == null || c.isJimmy() || !DeadCharacters.isDead(c.getCharacterUUID())) return;
         if (!c.getOwnerUUID().equals(player.getUniqueId())) return;

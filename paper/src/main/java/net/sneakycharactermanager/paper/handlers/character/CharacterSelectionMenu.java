@@ -131,7 +131,7 @@ public class CharacterSelectionMenu implements Listener {
         /** The character heads' tooltip lines. */
         protected List<String> characterHints(Character character) {
             List<String> lines = new ArrayList<>();
-            lines.add(LEFT_CLICK + (DeadCharacters.isDead(character.getCharacterUUID()) ? "&7Show." : "&7Show, again to play."));
+            lines.add(LEFT_CLICK + (DeadCharacters.isDead(character.getCharacterUUID()) && !DeadCharacters.isPlayableDead() ? "&7Show." : "&7Show, again to play."));
             if (character.isJimmy()) {
                 lines.add("&8Everyone has a Jimmy. He stays first,");
                 lines.add("&8keeps his name and skin, and needs no slot.");
@@ -351,7 +351,8 @@ public class CharacterSelectionMenu implements Listener {
 
         private String playLabel(Character c) {
             if (isAdmin()) return "&e&lInventory";
-            if (DeadCharacters.isDead(c.getCharacterUUID())) return "&4&lDEAD";
+            if (DeadCharacters.isDead(c.getCharacterUUID()) && !DeadCharacters.isPlayableDead()) return "&4&lDEAD";
+            if (DeadCharacters.isDead(c.getCharacterUUID()) && !(this.player != null && Character.isWearing(this.player, c.getKey()))) return "&4&lHaunt";
             if (this.player != null && Character.isWearing(this.player, c.getKey())) return "&7Playing";
             return "&a&lPlay";
         }
@@ -416,7 +417,7 @@ public class CharacterSelectionMenu implements Listener {
         private boolean addItem(Inventory inventory, Character character, int index) {
             if (DeadCharacters.isDead(character.getCharacterUUID())) {
                 List<String> lore = new ArrayList<>();
-                lore.add("&cDead. Only Monica Rupert can bring them back.");
+                lore.add(DeadCharacters.isPlayableDead() ? "&cDead. Play them to wait by their body for a cleric." : "&cDead. Only Monica Rupert can bring them back.");
                 lore.addAll(characterHints(character));
                 ItemStack dead = MenuItems.icon("dead", "&4" + character.getNameUnformatted() + " &c(DEAD)", lore);
                 dead.editMeta(m -> m.getPersistentDataContainer().set(characterKey, PersistentDataType.STRING, character.getCharacterUUID()));
@@ -612,7 +613,7 @@ public class CharacterSelectionMenu implements Listener {
                 this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&aYou are already playing that character."));
                 return;
             }
-            if (DeadCharacters.isDead(characterUUID)) {
+            if (DeadCharacters.isDead(characterUUID) && !DeadCharacters.isPlayableDead()) {
                 this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4That character is dead. Only Monica Rupert can bring them back."));
                 return;
             }
