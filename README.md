@@ -300,6 +300,10 @@ Titles (proxy file `titles.yml`, not Paper `config.yml`):
   portrait. Its revive cost is locked in at death from SneakySDG's `%sneakysdg_networth%` (Monica's money vision),
   at most 115,000,000 doom clock seconds (older entries are capped when read).
   Only Monica's Lifenote app (SneakyMobile → SneakySDG `/lifenoterevive`) or `/charadmin revive` brings it back.
+  `DeadCharacters.setPlayableDead(true)` (off by default, not saved) lets another plugin that looks after the dead
+  itself make dead characters playable by their owner: the lock in /char and `canPlayerLoadCharacter` and the wake-up
+  as Jimmy are skipped, and /char shows Haunt instead of DEAD. SneakyMobile's Clerics set it on enable and keep the
+  owner a spectator by their body until a cleric revives them.
   Runtime data: `dead-characters.yml` (read by SneakySDG and SneakyMobile; format in `DeadCharacters`) and
   `killable-characters.txt`, on this server only.
   `killable` by character ID works for offline characters too (Monica's Lifenote marks phone contacts); a Jimmy can't

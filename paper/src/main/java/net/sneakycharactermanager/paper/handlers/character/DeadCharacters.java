@@ -109,6 +109,21 @@ public final class DeadCharacters {
         Bukkit.getPluginManager().callEvent(new KillableChangeEvent(characterId, on, died, p));
     }
 
+    /**
+     * Whether a dead character can be played by its owner (off by default: a dead character is locked and its owner
+     * wakes up as Jimmy). Another plugin turns it on when it looks after the dead itself: SneakyMobile's Clerics keep
+     * the owner a spectator by their body until a cleric revives them. Not saved: that plugin sets it on each enable.
+     */
+    private static volatile boolean playableDead;
+
+    public static void setPlayableDead(boolean on) {
+        playableDead = on;
+    }
+
+    public static boolean isPlayableDead() {
+        return playableDead;
+    }
+
     /** Marks a character Dead (it stops being Killable). */
     public static void markDead(Entry entry) {
         dead.put(entry.characterId(), entry);
