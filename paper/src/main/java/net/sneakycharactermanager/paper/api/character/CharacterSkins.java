@@ -36,9 +36,12 @@ public final class CharacterSkins {
         Character character = Character.get(Objects.requireNonNull(player, "player"));
         if (character == null || character.isJimmy()) return false;
         ProfileProperty property = new ProfileProperty("textures", texture, signature);
+        if (!SkinUtil.skinAllowed(player, property)) return false;
+        // a listener switched or released the body: the skin was for the character it wore before
+        Character now = Character.get(player);
+        if (now == null || !now.getKey().equals(character.getKey())) return false;
         // newest skin for the character: older queued skin jobs must not land on top of it later
         SneakyCharacterManager.getInstance().skinQueue.supersede(character.getKey());
-        if (!SkinUtil.skinAllowed(player, property)) return false;
         SkinUtil.putSkin(player, property);
 
         String url = SkinUtil.getTextureUrl(property);
