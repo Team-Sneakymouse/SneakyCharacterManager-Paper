@@ -311,7 +311,7 @@ Titles (proxy file `titles.yml`, not Paper `config.yml`):
   gradient, after any other prefix; it is redrawn at once when Killable changes.
   A character in Danger Mode (SneakyUtils' `Danger.isOn`) has its own name drawn in red on the nameplate, over any
   colour or gradient of the name, the Killable one included; prefixes, the skull, the gender sign, the title and the
-  account line keep their look. A plate showing another name, or a hidden one, doesn't turn red. The nameplate refresh
+  account line keep their look. Monica Rupert (the account, or Rob's own character) never turns red. A plate showing another name, or a hidden one, doesn't turn red. The nameplate refresh
   looks once a second, so a switch shows within a second.
   `KillableChangeEvent` (Paper API, server thread, after the change is saved) fires when a character is marked or
   unmarked Killable, or a Killable character dies (`isDied()`): `getCharacterUUID()`, `isKillable()`, `isDied()`, and

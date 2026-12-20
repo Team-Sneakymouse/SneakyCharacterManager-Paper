@@ -98,6 +98,26 @@ class DangerNameTest {
     }
 
     @Test
+    void monicaIsNeverRedButAnotherCharacterWithThatNameIs() {
+        try (NameplateFixture f = new NameplateFixture()) {
+            Danger.source(player -> true);
+            Player account = f.character("Account");
+            when(f.characterOf(account).getName()).thenReturn("Monica Rupert");
+            Player character = f.character("Character");
+            when(f.characterOf(character).getName()).thenReturn("Monica Rupert");
+            when(f.characterOf(character).getCharacterUUID()).thenReturn(DangerName.MONICA_CHARACTER);
+            Player namesake = f.character("Namesake");
+            when(f.characterOf(namesake).getName()).thenReturn("Monica Rupert");
+            assertEquals("Monica Rupert", DangerName.of(account));
+
+            when(account.getUniqueId()).thenReturn(DangerName.MONICA_ACCOUNT);
+            assertNull(DangerName.of(account));
+            assertNull(DangerName.of(character));
+            assertEquals("Monica Rupert", DangerName.of(namesake));
+        }
+    }
+
+    @Test
     void aHiddenNameStaysHidden() {
         try (NameplateFixture f = new NameplateFixture()) {
             Danger.source(player -> true);

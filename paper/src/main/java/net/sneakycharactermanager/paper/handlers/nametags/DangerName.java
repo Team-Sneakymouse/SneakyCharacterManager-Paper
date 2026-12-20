@@ -2,6 +2,7 @@ package net.sneakycharactermanager.paper.handlers.nametags;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -18,18 +19,25 @@ import net.sneakycharactermanager.paper.handlers.character.Character;
  * The red name of a character in Danger Mode (Rob, 2026-12-20). Only the character's own name turns red, whatever
  * colour or gradient it has: prefixes, skulls, gender signs, the title and the account line keep their look. A plate
  * that shows some other name is left alone, so red never points out who is behind it.
+ *
+ * <p>Monica Rupert is never red: that name keeps SneakySDG's pink gradient and powered-up wave (Rob, 2026-12-20).
  */
 final class DangerName {
 
     static final TextColor RED = TextColor.color(0xFF1E1E);
 
+    /** Who SneakySDG gives the gradient to (its {@code Monica.is}): this account, or Rob's own Monica character. */
+    static final UUID MONICA_ACCOUNT = UUID.fromString("055f6954-d23d-44be-8b6d-cc8b97c0161d");
+    static final String MONICA_CHARACTER = "5eec0b3e-926d-4752-b6f5-c9c750d440a0";
+
     private DangerName() {}
 
-    /** The plain name to draw red on {@code player}'s plate, or null: none worn, or not in Danger Mode. */
+    /** The plain name to draw red on {@code player}'s plate, or null: none worn, not in Danger Mode, or Monica's. */
     static @Nullable String of(Player player) {
-        if (!isOn(player)) return null;
+        if (MONICA_ACCOUNT.equals(player.getUniqueId()) || !isOn(player)) return null;
         Character character = Character.get(player);
         if (character == null || character.getName() == null) return null;
+        if (MONICA_CHARACTER.equalsIgnoreCase(character.getCharacterUUID())) return null;
         String own = plain(TextUtility.INSTANCE.convertToComponent(character.getName())).strip();
         return own.isEmpty() ? null : own;
     }
