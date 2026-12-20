@@ -41,6 +41,8 @@ public class NicknameEntity {
     private ClientboundSetEntityDataPacket packetHiddenOn;
     private ClientboundSetEntityDataPacket packetHiddenOnTalking;
     private boolean talking = false;
+    /** The owner's plain name while it is drawn red (Danger Mode), else null. */
+    private String redName;
     private static final int COLOR_TALKING = Color.fromARGB(160, 255, 220, 100).asARGB();
     private static final int COLOR_DEFAULT_BACKGROUND = 956301312;
 
@@ -84,6 +86,16 @@ public class NicknameEntity {
         display.addScoreboardTag(SCOREBOARD_TAG);
     }
 
+    /** Takes effect with the next {@link #updatePackets(String, String)}. */
+    void setRedName(String ownName) {
+        this.redName = ownName;
+    }
+
+    /** Text with the owner's name on its first line. */
+    private Component named(String text) {
+        return DangerName.paint(TextUtility.INSTANCE.convertToComponent(text), redName);
+    }
+
     public void updatePackets(String name) {
         updatePackets(name, null);
     }
@@ -92,17 +104,17 @@ public class NicknameEntity {
         boolean hasTitle = title != null && !title.isBlank();
         if (hasTitle) {
             packetCharacter = makePacket(
-                TextUtility.INSTANCE.convertToComponent("<white>" + name + "<newline>" + titleLine(title)),
+                named("<white>" + name + "<newline>" + titleLine(title)),
                 0.2F,
                 COLOR_DEFAULT_BACKGROUND);
         } else {
             packetCharacter = makePacket(
-                TextUtility.INSTANCE.convertToComponent(name),
+                named(name),
                 0.4F,
                 COLOR_DEFAULT_BACKGROUND);
         }
         packetOn = makePacket(
-            TextUtility.INSTANCE.convertToComponent("<white>" + name + "<newline><gray>[" + player.getName() + "]"),
+            named("<white>" + name + "<newline><gray>[" + player.getName() + "]"),
             0.2F,
             COLOR_DEFAULT_BACKGROUND);
 
@@ -110,17 +122,17 @@ public class NicknameEntity {
         String talkingName = name + " \uD83D\uDD0A";
         if (hasTitle) {
             packetCharacterTalking = makePacket(
-                TextUtility.INSTANCE.convertToComponent("<white>" + talkingName + "<newline>" + titleLine(title)),
+                named("<white>" + talkingName + "<newline>" + titleLine(title)),
                 0.2F,
                 COLOR_TALKING);
         } else {
             packetCharacterTalking = makePacket(
-                TextUtility.INSTANCE.convertToComponent(talkingName),
+                named(talkingName),
                 0.4F,
                 COLOR_TALKING);
         }
         packetOnTalking = makePacket(
-            TextUtility.INSTANCE.convertToComponent("<white>" + talkingName + "<newline><gold>[" + player.getName() + "]"),
+            named("<white>" + talkingName + "<newline><gold>[" + player.getName() + "]"),
             0.2F,
             COLOR_TALKING);
     }

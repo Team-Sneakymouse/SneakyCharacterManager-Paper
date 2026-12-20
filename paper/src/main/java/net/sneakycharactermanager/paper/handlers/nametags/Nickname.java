@@ -1,6 +1,7 @@
 package net.sneakycharactermanager.paper.handlers.nametags;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -15,6 +16,9 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 public class Nickname {
 
     private String nickname;
+    private String title;
+    /** The plain name drawn red, or null. */
+    private String redName;
     private final String uuid;
     private final UUID ownerId;
     private final NicknameEntity nametag;
@@ -65,7 +69,21 @@ public class Nickname {
         Player player = Bukkit.getPlayer(UUID.fromString(this.uuid));
         if (player == null) return;
         this.nickname = nickname;
+        this.title = title;
         nametag.updatePackets(nickname, title);
+    }
+
+    /**
+     * Draws {@code ownName} red where the plate shows it ({@link DangerName}); null for the plain look. The nickname
+     * itself stays as it was set.
+     * @return whether the plate's text changed and has to be sent again
+     */
+    boolean setRedName(String ownName) {
+        if (Objects.equals(redName, ownName)) return false;
+        redName = ownName;
+        nametag.setRedName(ownName);
+        nametag.updatePackets(nickname, title);
+        return true;
     }
 
     /**
