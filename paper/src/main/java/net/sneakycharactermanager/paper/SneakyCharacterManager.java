@@ -33,6 +33,7 @@ import net.sneakycharactermanager.paper.listeners.*;
 import net.sneakycharactermanager.paper.handlers.crystal.CharacterCrystal;
 import com.sneakyitems.api.SneakyItemsAPI;
 import net.sneakycharactermanager.paper.handlers.Placeholders;
+import net.sneakycharactermanager.paper.handlers.character.Autosave;
 import net.sneakycharactermanager.paper.handlers.character.Character;
 import net.sneakycharactermanager.paper.handlers.character.CharacterOptionsMenu;
 import net.sneakycharactermanager.paper.handlers.character.CharacterSelectionMenu;
@@ -223,9 +224,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 			}, respawnTimer, respawnTimer);
 		}
 
-		Bukkit.getScheduler().scheduleSyncRepeatingTask(this, () -> {
-			Character.saveAll();
-		}, 0, 1200);
+		Autosave.start(this);
 
 		// Last: only expose the attachment API once everything it relies on is running.
 		getServer().getServicesManager().register(NameplateAttachments.class,

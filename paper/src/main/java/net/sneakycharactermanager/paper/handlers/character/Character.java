@@ -897,18 +897,27 @@ public class Character {
 		playerCharactersCache.put(playerUUID, new ArrayList<>(characters));
 	}
 
+	/** Saves every worn character now, in one go (SCM disabling). The regular autosave is {@link Autosave}. */
 	public static void saveAll() {
-		for (Player player : new ArrayList<>(characterMap.keySet())) {
-			if (player.isOnline()) {
-				Character character = get(player);
-				if (character != null)
-					character.save();
-			} else {
-				SneakyCharacterManager.getInstance().getLogger().severe(
-						"SneakyCharacterManager found an offline player on the characterMap. They have been removed, but this should never happen: "
-								+ player.getName());
-				left(player, takeOff(player), PuppetLeaveEvent.Reason.QUIT);
-			}
+		for (Player player : wearers()) saveWorn(player);
+	}
+
+	/** The bodies that wear a character right now. */
+	static List<Player> wearers() {
+		return new ArrayList<>(characterMap.keySet());
+	}
+
+	/** Saves what {@code player} wears, if anything; a body that is offline is taken off its character instead. */
+	static void saveWorn(Player player) {
+		Character character = get(player);
+		if (character == null) return;
+		if (player.isOnline()) {
+			character.save();
+		} else {
+			SneakyCharacterManager.getInstance().getLogger().severe(
+					"SneakyCharacterManager found an offline player on the characterMap. They have been removed, but this should never happen: "
+							+ player.getName());
+			left(player, takeOff(player), PuppetLeaveEvent.Reason.QUIT);
 		}
 	}
 

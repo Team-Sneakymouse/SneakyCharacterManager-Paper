@@ -241,6 +241,37 @@ class InventoryHandoverTest {
         assertFalse(Character.carriesUnloadedItems(body));
     }
 
+    @Test
+    void theAutosaveSpreadsPlayersOverTicksAndSavesEachOnceAMinute() throws Exception {
+        List<Player> bodies = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            UUID other = UUID.randomUUID();
+            Player player = mock(Player.class);
+            PlayerInventory inventory = mock(PlayerInventory.class);
+            when(player.getUniqueId()).thenReturn(other);
+            when(player.isOnline()).thenReturn(true);
+            when(player.getInventory()).thenReturn(inventory);
+            when(player.getLocation()).thenReturn(new Location(null, i, 0, 0));
+            bodies.add(player);
+            new Character(new CharacterKey(other, "c"), player, "C", "", "", "", "", false, "", "").load();
+        }
+        clearInvocations(plugin);
+        Autosave autosave = new Autosave();
+
+        autosave.tick();
+        verify(plugin, times(2)).writeFile(any(), anyString());
+        autosave.tick();
+        verify(plugin, times(4)).writeFile(any(), anyString());
+        Character.remove(bodies.get(0), PuppetLeaveEvent.Reason.QUIT); // saved by its own quit
+        for (int i = 2; i < Autosave.PERIOD_TICKS; i++) autosave.tick();
+        verify(plugin, atMost(5)).writeFile(any(), anyString());
+        clearInvocations(plugin);
+        for (int i = 0; i < Autosave.PERIOD_TICKS; i++) autosave.tick();
+        verify(plugin, times(4)).writeFile(any(), anyString());
+
+        for (Player player : bodies) Character.remove(player, PuppetLeaveEvent.Reason.QUIT);
+    }
+
     private final List<ItemStack> made = new ArrayList<>();
     private final List<String> words = new ArrayList<>();
 
