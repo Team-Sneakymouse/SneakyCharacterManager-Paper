@@ -153,6 +153,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 
 		getServer().getPluginManager().registerEvents(this, this);
 		getServer().getPluginManager().registerEvents(new ConnectionEventListeners(), this);
+		getServer().getPluginManager().registerEvents(new UnloadedItemsListener(), this);
 		getServer().getPluginManager().registerEvents(selectionMenu, this);
 		getServer().getPluginManager().registerEvents(titleSelectionMenu, this);
 		getServer().getPluginManager().registerEvents(characterOptionsMenu, this);

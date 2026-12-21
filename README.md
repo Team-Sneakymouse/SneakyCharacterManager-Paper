@@ -392,6 +392,8 @@ There is no such moment before a `Puppets.release`, a `Puppets.swap` or a `chard
 
 **Unreadable inventory.** If a character's gameplay file has no inventory or one that can't be decoded (and SCM manages inventories), its load is refused before `LoadCharacterEvent`, the file is left untouched and the console gets a `SEVERE` line. A body that wears nothing then gets the character menu and isn't sent that character again until it logs in anew.
 
+**Until a character is on**, a player whose account already has gameplay files can't drop, pick up, move or use items, and drops nothing on death: what they carry is a copy that the load replaces. `chardisable` lifts this.
+
 When `CharacterLoadedEvent` fires:
 
 | Change | Fires |

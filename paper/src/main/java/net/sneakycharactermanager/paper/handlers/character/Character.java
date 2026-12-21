@@ -352,6 +352,21 @@ public class Character {
 		return unreadable.contains(body.getUniqueId());
 	}
 
+	/**
+	 * True while {@code body} carries items that a character's gameplay file has as well: it wears no character yet
+	 * (it just logged in, or its load failed), and the next load replaces its inventory with the file's. Items that
+	 * leave such a body would exist twice. Not for a body locked out with {@code chardisable}, nor for an account
+	 * without any gameplay file: its first character starts from what it carries.
+	 */
+	public static boolean carriesUnloadedItems(Player body) {
+		if (characterMap.containsKey(body)) return false;
+		UUID id = body.getUniqueId();
+		if (Bukkit.getPlayer(id) != body) return false; // an NPC
+		return !ConsoleCommandCharDisable.isPlayerCharDisabled(id.toString())
+				&& SneakyCharacterManager.getInstance().getConfig().getBoolean("manageInventories", true)
+				&& GameplayFile.ownerHasFiles(id);
+	}
+
 	/** {@code previousName}: the name of what the body wore before, for the admins' record; null if it wore nothing. */
 	private record LoadedNotice(Player body, long revision, CharacterLoadedEvent event, @Nullable String previousName) {}
 

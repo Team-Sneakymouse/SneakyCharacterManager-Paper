@@ -203,6 +203,7 @@ class InventoryHandoverTest {
 
         verify(plugin.selectionMenu).openMenu(body);
         assertTrue(Character.hasUnreadableFile(body));
+        assertTrue(Character.carriesUnloadedItems(body));
 
         assertTrue(character("other").load(LoadReason.OWN_SELECT));
         assertFalse(Character.hasUnreadableFile(body));
@@ -211,10 +212,33 @@ class InventoryHandoverTest {
 
     @Test
     void aFirstCharacterStillStartsFromWhatTheBodyCarries() throws Exception {
+        assertFalse(Character.carriesUnloadedItems(body), "nothing is saved yet, so there is no second copy");
+
         assertTrue(character("first").load(LoadReason.OWN_JOIN));
 
         assertEquals("live", carried);
         assertEquals("live", stored("first"));
+    }
+
+    @Test
+    void itemsAreOnlyHeldUntilTheCharacterIsOn() throws Exception {
+        saved("old", "sword");
+        assertTrue(Character.carriesUnloadedItems(body));
+
+        disables.when(() -> ConsoleCommandCharDisable.isPlayerCharDisabled(id.toString())).thenReturn(true);
+        assertFalse(Character.carriesUnloadedItems(body), "locked out of its characters on purpose");
+        disables.when(() -> ConsoleCommandCharDisable.isPlayerCharDisabled(id.toString())).thenReturn(false);
+
+        config.set("manageInventories", false);
+        assertFalse(Character.carriesUnloadedItems(body), "no load replaces the inventory");
+        config.set("manageInventories", true);
+
+        Player npc = mock(Player.class);
+        when(npc.getUniqueId()).thenReturn(id);
+        assertFalse(Character.carriesUnloadedItems(npc));
+
+        character("old").load();
+        assertFalse(Character.carriesUnloadedItems(body));
     }
 
     private final List<ItemStack> made = new ArrayList<>();
