@@ -778,10 +778,12 @@ public class CharacterSelectionMenu implements Listener {
                 ItemStack[] inventoryContents;
                 try {
                     inventoryContents = InventoryUtility.getSavedInventory(config.getString("inventory"));
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
                     SneakyCharacterManager.getInstance().getLogger().warning(
                             "Failed to load inventory for character " + characterUUID + ": " + e.getMessage());
-                    inventoryContents = new ItemStack[0];
+                    // An empty editor would save that emptiness over the stored items when it closes.
+                    this.opener.sendMessage(TextUtility.INSTANCE.convertToComponent("&cThe character's file could not be read."));
+                    return;
                 }
 
                 AdminInventoryHolder holder = new AdminInventoryHolder(this.opener, (this.player == null ? this.offlinePlayer : this.player), characterUUID, inventoryContents, config.getString("inventory"));

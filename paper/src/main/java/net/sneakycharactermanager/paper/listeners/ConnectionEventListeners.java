@@ -5,6 +5,7 @@ import net.sneakycharactermanager.paper.storage.CharacterResultEffects;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -45,7 +46,10 @@ public class ConnectionEventListeners implements Listener {
                             player,
                             this::cancel,
                             () -> Character.isPlayedMapped(player),
-                            () -> ProxyMessagingUtil.sendByteArray(player, "playerJoin", player.getUniqueId().toString()));
+                            () -> {
+                                if (!Character.hasUnreadableFile(player))
+                                    ProxyMessagingUtil.sendByteArray(player, "playerJoin", player.getUniqueId().toString());
+                            });
 
                     @Override
                     public void run() {
@@ -56,7 +60,12 @@ public class ConnectionEventListeners implements Listener {
         }, 5);
     }
 
-    @EventHandler
+    /**
+     * MONITOR: other plugins put items they were holding for the player (a thrown weapon, a hat set aside) back into the
+     * inventory in their own quit handlers, up to HIGHEST. Only then is the character saved and taken off, in one step.
+     * Any handler that still changes the inventory must run earlier; one that needs the save done registers after us.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerLeave(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         var backend = SneakyCharacterManager.getInstance().getCharacterBackend();

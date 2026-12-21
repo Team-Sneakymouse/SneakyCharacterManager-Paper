@@ -383,6 +383,15 @@ Both events live in `net.sneakycharactermanager.paper.handlers.character` and fi
 - `LoadCharacterEvent` fires **before** a character is put on a body, and is cancellable. `Character.get(player)` and the placeholders still return the previous character while it runs.
 - `CharacterLoadedEvent` fires **after** the body wears the new character, once per change, and is not cancellable. It is a snapshot of the change: the body (`getPlayer()`), `getCharacterKey()`, `getPreviousCharacterKey()` (null when the body wore nothing: a login, after a release or `charenable`), `isFirstLoad()` (no gameplay file yet), `isSwap()` and `getCharacterName()`.
 
+**Items a plugin holds for the player** (a thrown weapon, a hat set aside) go back into the inventory before SCM saves it:
+
+- on a switch, in `LoadCharacterEvent` (`ignoreCancelled = true`). The old character is saved before the event and, unless it was cancelled, again right after it, while its inventory is still on the body. Items meant for the new character go in after `CharacterLoadedEvent` instead: its inventory replaces the whole one;
+- on a quit, in `PlayerQuitEvent` at any priority below `MONITOR`. At `MONITOR` SCM saves the character and takes it off the body, so until then `Character.get(player)` and the placeholders still answer.
+
+There is no such moment before a `Puppets.release`, a `Puppets.swap` or a `chardisable`.
+
+**Unreadable inventory.** If a character's gameplay file has no inventory or one that can't be decoded (and SCM manages inventories), its load is refused before `LoadCharacterEvent`, the file is left untouched and the console gets a `SEVERE` line. A body that wears nothing then gets the character menu and isn't sent that character again until it logs in anew.
+
 When `CharacterLoadedEvent` fires:
 
 | Change | Fires |

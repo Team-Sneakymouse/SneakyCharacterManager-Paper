@@ -198,7 +198,7 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 				if (!player.isOnline() || Character.isPlayedMapped(player)) {
 					Bukkit.getScheduler().cancelTask(taskIdMap.get(player));
 					taskIdMap.remove(player);
-				} else {
+				} else if (!Character.hasUnreadableFile(player)) {
 					ProxyMessagingUtil.sendByteArray(player, "playerJoin", player.getUniqueId().toString());
 				}
 			}, 0, 20);

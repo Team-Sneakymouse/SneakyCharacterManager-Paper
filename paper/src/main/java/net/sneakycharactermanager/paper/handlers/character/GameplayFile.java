@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -44,12 +45,21 @@ final class GameplayFile {
     private GameplayFile() {}
 
     static File of(CharacterKey key) {
-        return new File(ownerDirectory(key), key.characterId() + ".yml");
+        return new File(ownerDirectory(key.owner()), key.characterId() + ".yml");
     }
 
     /** True once any character of this owner has a gameplay file on this server. */
     static boolean ownerHasFiles(CharacterKey key) {
-        return ownerDirectory(key).exists();
+        return ownerHasFiles(key.owner());
+    }
+
+    static boolean ownerHasFiles(UUID owner) {
+        return ownerDirectory(owner).exists();
+    }
+
+    /** How many writes {@code file} has had queued: changes whenever {@link #read} may answer something new. */
+    static long writeCount(File file) {
+        return writeCounts.getOrDefault(path(file), 0L);
     }
 
     static boolean exists(File file) {
@@ -124,7 +134,7 @@ final class GameplayFile {
         return file.toPath().toAbsolutePath();
     }
 
-    private static File ownerDirectory(CharacterKey key) {
-        return new File(SneakyCharacterManager.getCharacterDataFolder(), key.owner().toString());
+    private static File ownerDirectory(UUID owner) {
+        return new File(SneakyCharacterManager.getCharacterDataFolder(), owner.toString());
     }
 }

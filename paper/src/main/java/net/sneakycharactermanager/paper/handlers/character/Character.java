@@ -12,8 +12,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -49,6 +51,7 @@ import com.sneakyutils.signals.ChronicleEvent;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 /**
  * A character, and when loaded, the body wearing it.
@@ -79,6 +82,8 @@ public class Character {
 	/** {@link CharacterLoadedEvent}s waiting to be delivered, in order; see {@link #deliverLoaded}. Main thread only. */
 	private static final ArrayDeque<LoadedNotice> loadedQueue = new ArrayDeque<>();
 	private static boolean deliveringLoaded;
+	/** Bodies that wear nothing because their character's file couldn't be read; see {@link #hasUnreadableFile}. */
+	private static final Set<UUID> unreadable = new HashSet<>();
 	/** Chronicle type id (a contract for its readers: never rename); see {@link #reportSwitch}. */
 	static final String SWITCHED = "sneakycharactermanager.character_switched";
 
@@ -184,7 +189,7 @@ public class Character {
 		if (!HolderRegistry.reserve(this.key, this.player)) return false;
 		Applied applied = null;
 		try {
-			if (HolderRegistry.admit(this, reason)) applied = applyToWearer(onWorn);
+			if (HolderRegistry.admit(this, reason)) applied = applyToWearer(reason, onWorn);
 		} finally {
 			HolderRegistry.unreserve(this.key, this.player);
 		}
@@ -201,9 +206,12 @@ public class Character {
 	 */
 	private record Applied(long revision, @Nullable Character previous, boolean firstLoad) {}
 
-	/** Returns null if a {@link LoadCharacterEvent} listener cancelled the load. */
+	/**
+	 * Returns null if a {@link LoadCharacterEvent} listener cancelled the load, or this character's saved inventory
+	 * can't be read (nothing has changed then, and its file is left as it is).
+	 */
 	@Nullable
-	private Applied applyToWearer(@Nullable Runnable onWorn) {
+	private Applied applyToWearer(LoadReason reason, @Nullable Runnable onWorn) {
 		Character current = get(this.player);
 		if (current != null) current.save();
 
@@ -218,14 +226,39 @@ public class Character {
 				&& !GameplayFile.ownerHasFiles(this.key)
 				&& !SneakyCharacterManager.getInstance().getConfig().getBoolean("deleteCharacterDataOnServerStart", false);
 
+		boolean manageInventories = SneakyCharacterManager.getInstance().getConfig().getBoolean("manageInventories", true);
+		YamlConfiguration stored = null;
+		ItemStack[] storedInventory = null;
+		long storedAt = GameplayFile.writeCount(characterFile);
+		if (hasFile) {
+			stored = GameplayFile.read(characterFile);
+			// Before anything changes: put on without its own inventory, it would be saved with what the body carries now.
+			if (manageInventories) {
+				try {
+					storedInventory = readInventory(stored);
+				} catch (IOException e) {
+					refuseUnreadable(characterFile, reason, e);
+					return null;
+				}
+			}
+		}
+
 		if (CharacterLoader.loadCharacter(this)) {
+			// Listeners put items they were holding for the player back into the inventory: those belong to the
+			// character being left, whose inventory is still on the body.
+			if (current != null && get(this.player) == current) current.save();
 			SneakyCharacterManager.getInstance().skinQueue.updatePriority(this.player, this.key, SkinQueue.PRIO_LOAD);
 			YamlConfiguration config;
 			if (hasFile) {
-				config = GameplayFile.read(characterFile);
+				config = stored;
+				if (GameplayFile.writeCount(characterFile) != storedAt) { // a reload: the save above wrote this file
+					config = GameplayFile.read(characterFile);
+					if (manageInventories) storedInventory = readInventoryOrWarn(config);
+				}
 			} else {
 				config = seedFromBody ? snapshot() : GameplayFile.fresh(this.player.getInventory().getSize());
 				GameplayFile.write(characterFile, config.saveToString());
+				if (manageInventories) storedInventory = readInventoryOrWarn(config);
 			}
 			this.playtimeBase = config.getLong(Playtime.KEY, 0);
 			this.wornSince = System.currentTimeMillis();
@@ -254,17 +287,7 @@ public class Character {
 				this.player.teleport(playerLocation.add(0, 1, 0));
 			}
 
-			if (SneakyCharacterManager.getInstance().getConfig().getBoolean("manageInventories", true)) {
-				if (config.getString("inventory") != null) {
-					try {
-						ItemStack[] inventoryContents = InventoryUtility.getSavedInventory(config.getString("inventory"));
-						this.player.getInventory().setContents(inventoryContents);
-					} catch (IOException e) {
-						SneakyCharacterManager.getInstance().getLogger().warning(
-								"Failed to load inventory for character " + this.characterUUID + ": " + e.getMessage());
-					}
-				}
-			}
+			if (storedInventory != null) this.player.getInventory().setContents(storedInventory);
 
 			if (SneakyCharacterManager.getInstance().getConfig().getBoolean("manageAttributes", false)) {
 				applyAttributes(config);
@@ -281,6 +304,52 @@ public class Character {
 			return new Applied(revision, previous, wasFirstLoad);
 		}
 		return null;
+	}
+
+	/** The inventory saved in {@code config}; throws if there is none or it can't be decoded. */
+	private static ItemStack[] readInventory(YamlConfiguration config) throws IOException {
+		String saved = config.getString("inventory");
+		if (saved == null || saved.isBlank()) throw new IOException("no saved inventory");
+		try {
+			return InventoryUtility.getSavedInventory(saved);
+		} catch (RuntimeException e) {
+			throw new IOException("Could not decode the saved inventory", e);
+		}
+	}
+
+	/** {@link #readInventory} for state this load just wrote itself: null, leaving the body's inventory, if it fails. */
+	@Nullable
+	private ItemStack[] readInventoryOrWarn(YamlConfiguration config) {
+		try {
+			return readInventory(config);
+		} catch (IOException e) {
+			SneakyCharacterManager.getInstance().getLogger().warning(
+					"Failed to load inventory for character " + this.characterUUID + ": " + e.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * This character's saved inventory can't be read: says so, and offers the character menu to a body that wears
+	 * nothing. Such a body is not sent its last-played character again and again ({@link #hasUnreadableFile}).
+	 */
+	private void refuseUnreadable(File file, LoadReason reason, IOException e) {
+		SneakyCharacterManager plugin = SneakyCharacterManager.getInstance();
+		plugin.getLogger().log(Level.SEVERE, "Refused to load " + this.key + " onto " + this.player.getName()
+				+ ": the inventory in " + file + " can't be read. The file is left as it is; repair it or restore a backup", e);
+		if (reason == LoadReason.BORROW) return; // whoever asked for it gets the result
+		this.player.sendMessage(TextUtility.INSTANCE.convertToComponent("&4You cannot access this character right now."));
+		if (get(this.player) != null) return;
+		unreadable.add(this.player.getUniqueId());
+		plugin.selectionMenu.openMenu(this.player);
+	}
+
+	/**
+	 * True if {@code body} wears nothing because the character it logged in as has a gameplay file that can't be read.
+	 * It picks another one, or logs in again once the file is repaired.
+	 */
+	public static boolean hasUnreadableFile(Player body) {
+		return unreadable.contains(body.getUniqueId());
 	}
 
 	/** {@code previousName}: the name of what the body wore before, for the admins' record; null if it wore nothing. */
@@ -745,6 +814,7 @@ public class Character {
 	public static void remove(Player player, PuppetLeaveEvent.Reason reason) {
 		Character worn = takeOff(player);
 		HolderRegistry.forget(player);
+		unreadable.remove(player.getUniqueId());
 		playerCharactersCache.remove(player.getUniqueId());
 		left(player, worn, reason);
 	}
@@ -760,6 +830,7 @@ public class Character {
 		if (previous != null) holders.remove(previous.key, body);
 		holders.put(character.key, body);
 		wearRevisions.put(body, ++lastRevision);
+		unreadable.remove(body.getUniqueId());
 		return previous;
 	}
 
