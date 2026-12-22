@@ -1437,6 +1437,7 @@ class SwapTest {
         Files.createDirectories(file.getParentFile().toPath());
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("location", new Location(null, x, 64, 0));
+        yaml.set("inventory", "SAVED");
         yaml.save(file);
     }
 }
