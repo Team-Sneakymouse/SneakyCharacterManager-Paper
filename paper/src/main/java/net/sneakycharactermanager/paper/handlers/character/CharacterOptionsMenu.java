@@ -35,7 +35,7 @@ import net.sneakycharactermanager.paper.handlers.titles.TitleSelectionMenu;
 public final class CharacterOptionsMenu implements Listener {
 
     /** The races players may pick here, and nothing else. */
-    public static final List<String> RACES = List.of("elf", "dwarf", "fae", "kobold", "turtle");
+    public static final List<String> RACES = List.of("elf", "dwarf", "fae", "kobold", "turtle", "mermaid");
     private static final int SIZE = 27;
     private static final int BACK_SLOT = 18;
     private static final String L = CharacterSelectionMenu.LEFT_CLICK;
