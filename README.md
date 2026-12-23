@@ -510,6 +510,8 @@ The wallet row is also a button: with a `net.sneakycharactermanager.paper.api.wa
 
 ### URealms cards
 
+Under the coin `/char` has an NPC button (`api.menu.NpcButton`), which opens SneakySleepers' `/sleeper`. It's drawn and works only when that command exists and the player may use it, and never in `/charadmin`.
+
 Under the wallet row `/char` (and `/charadmin`) shows two URealms cards, each in a drawn slot of 3 x 2 slots (`CARD_SLOTS` in `tools/char_menu/make_art.py`). A dragon has two attribute or cornerstone cards, picked by the character's UUID, so each character always has the same two (hover for the words). Every other race shows two card backs. The cards come from SneakySocialGames (optional, `urealmsApi()` by reflection); without it dragons show backs too.
 
 ## Name prefix (Paper API)

@@ -45,6 +45,8 @@ public final class MenuText {
     private static final int TILE_ROWS = 7;
     /** The selected-slot frame (18 x 18), one code per character row 0..4. */
     private static final int FRAME_BASE = 0xE240;
+    /** The NPC button, one code per look. */
+    private static final int NPC_BASE = 0xE260;
 
     private Component title = Component.empty();
     private int pen = 8;
@@ -110,6 +112,11 @@ public final class MenuText {
     public MenuText frame(int row, int col) {
         if (row < 0 || row > 4 || col < 0 || col > 8) return this;
         return glyph(7 + 18 * col, (char) (FRAME_BASE + row), 19);
+    }
+
+    /** The NPC button (18 x 18) under the wallet's coin, in a look's slot well. */
+    public MenuText npc(int look) {
+        return glyph(43, (char) (NPC_BASE + look), 19);
     }
 
     /** An art glyph with its left edge at x; advance is its width + 1 (the client's gap after bitmap glyphs). */

@@ -37,6 +37,7 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
+import net.sneakycharactermanager.paper.api.menu.NpcButton;
 import net.sneakycharactermanager.paper.api.wallet.WalletScreen;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuMask;
@@ -308,6 +309,8 @@ public class CharacterSelectionMenu implements Listener {
             ItemStack wallet = MenuItems.button(p.wallet == null ? "&eWallet" : "&eWallet: &f" + p.wallet, walletHints(c));
             for (int col = 2; col < 9; col++) setFake(6, col, wallet);
 
+            if (hasNpcButton()) setFake(7, 2, MenuItems.button("&eNPC", List.of(LEFT_CLICK + "&7Open the NPC menu.")));
+
             // the URealms cards: 3 x 2 slots each under the wallet strip (cols 3-5 and 6-8, rows 7-8). The model fills its
             // box from the top middle slot; the rest only carry the tooltip
             List<ItemStack> cards = p.cards();
@@ -389,6 +392,7 @@ public class CharacterSelectionMenu implements Listener {
 
             int ink = MenuRaces.ink(look), label = MenuRaces.label(look);
             walletLine(t, p.wallet, ink, label);
+            if (hasNpcButton()) t.npc(look);
 
             String play = isAdmin() ? "INVENTORY" : dead ? "DEAD"
                     : this.player != null && Character.isWearing(this.player, c.getKey()) ? "PLAYING" : "PLAY";
@@ -490,6 +494,7 @@ public class CharacterSelectionMenu implements Listener {
                 else if (i == 18) openOptions(true);
                 else if (i == 19) openOptions(false);
                 else if (i >= 2 && i <= 8) openWallet();
+                else if (i == 11) openNpcs();
                 return;
             }
             if (raw == PREV_BUTTON_SLOT && currentPage > 1 && click == ClickType.LEFT) {
@@ -569,6 +574,21 @@ public class CharacterSelectionMenu implements Listener {
                 WalletScreen screen = Bukkit.getServicesManager().load(WalletScreen.class);
                 if (screen == null || !p.isOnline() || p.getOpenInventory().getTopInventory().getHolder(false) != this) return;
                 screen.open(p, () -> SneakyCharacterManager.getInstance().selectionMenu.openMenu(p));
+            });
+        }
+
+        /** The NPC button is the player's own: not in someone else's menu or the admins' one. */
+        private boolean hasNpcButton() {
+            return !isAdmin() && this.player != null && this.player == this.opener && NpcButton.available(this.player);
+        }
+
+        private void openNpcs() {
+            if (!hasNpcButton()) return;
+            Player p = this.player;
+            Bukkit.getScheduler().runTask(SneakyCharacterManager.getInstance(), () -> {
+                if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder(false) != this) return;
+                p.closeInventory();
+                NpcButton.open(p);
             });
         }
 
