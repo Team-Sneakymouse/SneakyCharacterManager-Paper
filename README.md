@@ -514,6 +514,14 @@ Under the coin `/char` has an NPC button (`api.menu.NpcButton`), which opens Sne
 
 Under the wallet row `/char` (and `/charadmin`) shows two URealms cards, each in a drawn slot of 3 x 2 slots (`CARD_SLOTS` in `tools/char_menu/make_art.py`). A dragon has two attribute or cornerstone cards, picked by the character's UUID, so each character always has the same two (hover for the words). Every other race shows two card backs. The cards come from SneakySocialGames (optional, `urealmsApi()` by reflection); without it dragons show backs too.
 
+### Race picker, title and pronouns
+
+The two wells under the portrait in `/char` open card screens (`CharacterOptionsMenu`) in the wallet's window: one card of 3 x 2 slots per choice, the current one lit, six to a page. Everything follows from the list, so more races take more pages with the same art. To add a race: `CharacterOptionsMenu.RACES`, and its icon through `PICKER_RACES` in `tools/char_menu/make_art.py`; without an icon the card shows only its name.
+
+The art is the pack font `lom:charmenu/picker`, written by `tools/char_menu/picker_art.py`. It reads the window's header row and lower half from SneakyNPCs' wallet PNGs (`wallet_coins_top_*_0`, `bank_bottom_*`) and the text uses SneakyNPCs' fonts (`lom:npc3/line_<y>`, `lom:npc3/name`), so rerun the script when the wallet's window changes. The pack must have this font before the plugin does.
+
+Pictures: [six races](docs/images/race-picker.png), [many races](docs/images/race-picker-many.png), [title and pronouns](docs/images/title-pronouns.png).
+
 ## Name prefix (Paper API)
 
 `net.sneakycharactermanager.paper.api.character.CharacterNamePrefix` reads and sets the prefix `/charprefix` sets, on the main thread:
