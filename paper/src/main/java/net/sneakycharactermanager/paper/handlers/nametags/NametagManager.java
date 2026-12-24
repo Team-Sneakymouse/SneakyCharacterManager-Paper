@@ -213,6 +213,8 @@ public class NametagManager implements PlateAttachment.Operations {
             nicknames.put(id.toString(), name);
         } else {
             name.setNickname(nickname, titleDisplay);
+            // Whoever sees the plate still reads its previous text, another character's after a load: replace it now.
+            refreshNicknames(player, name, null);
         }
         suppressedPlates.remove(id);
         bumpLifecycle(id);
