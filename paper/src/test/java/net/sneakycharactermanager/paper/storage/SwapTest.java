@@ -729,9 +729,6 @@ class SwapTest {
         verify(plugin.nametagManager, never()).unnicknamePlayer(any());
         verify(plugin.nametagManager, never()).nicknamePlayer(any(), any());
 
-        // Outside a swap the same teleport listener still rebuilds.
-        new TeleportEvents().onGamemodeChange(new PlayerTeleportEvent(driver.player, driver.location, driver.location));
-        verify(plugin.nametagManager).rebuild(driver.player);
     }
 
     @Test

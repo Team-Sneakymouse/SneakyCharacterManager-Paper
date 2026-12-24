@@ -535,7 +535,6 @@ class NametagManagerAttachmentTest {
         verify(a).hideEntity(f.plugin, plate.display);
         verify(b).hideEntity(f.plugin, plate.display);
         assertTrue(handle.isActive());
-        assertFalse(f.manager.hasActiveAnchor(owner));
 
         assertTrue(handle.moveTo(shell));
         assertSame(shell, plate.vehicle);

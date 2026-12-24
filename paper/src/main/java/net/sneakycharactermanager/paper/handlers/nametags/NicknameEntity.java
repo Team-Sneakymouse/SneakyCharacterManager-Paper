@@ -2,11 +2,9 @@ package net.sneakycharactermanager.paper.handlers.nametags;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import org.bukkit.Color;
 import org.bukkit.Location;
-import org.bukkit.craftbukkit.entity.CraftEntity;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -22,6 +20,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.syncher.SynchedEntityData.DataValue;
 import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.level.Level;
 import com.sneakyutils.util.TextUtility;
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 
@@ -33,13 +32,14 @@ public class NicknameEntity {
     private final TextDisplay mounted;
     private final Player player;
 
-    private ClientboundSetEntityDataPacket packetOff;
-    private ClientboundSetEntityDataPacket packetCharacter;
-    private ClientboundSetEntityDataPacket packetOn;
-    private ClientboundSetEntityDataPacket packetCharacterTalking;
-    private ClientboundSetEntityDataPacket packetOnTalking;
-    private ClientboundSetEntityDataPacket packetHiddenOn;
-    private ClientboundSetEntityDataPacket packetHiddenOnTalking;
+    // What the packets say, without the display's entity id: that changes when the display changes world.
+    private List<DataValue<?>> textOff;
+    private List<DataValue<?>> textCharacter;
+    private List<DataValue<?>> textOn;
+    private List<DataValue<?>> textCharacterTalking;
+    private List<DataValue<?>> textOnTalking;
+    private List<DataValue<?>> textHiddenOn;
+    private List<DataValue<?>> textHiddenOnTalking;
     private boolean talking = false;
     private static final int COLOR_TALKING = Color.fromARGB(160, 255, 220, 100).asARGB();
     private static final int COLOR_DEFAULT_BACKGROUND = 956301312;
@@ -53,13 +53,13 @@ public class NicknameEntity {
         try {
             player.addPassenger(mounted);
 
-            packetOff = makePacket(Component.text(" "), 0.01F, 0);
+            textOff = makeText(Component.text(" "), 0.01F, 0);
 
-            packetHiddenOn = makePacket(
+            textHiddenOn = makeText(
                 TextUtility.INSTANCE.convertToComponent("<gray>[ Hidden ]<newline><gray>[" + player.getName() + "]"),
                 0.2F,
                 COLOR_DEFAULT_BACKGROUND);
-            packetHiddenOnTalking = makePacket(
+            textHiddenOnTalking = makeText(
                 TextUtility.INSTANCE.convertToComponent("<gray>[ Hidden ] \uD83D\uDD0A<newline><gold>[" + player.getName() + "]"),
                 0.2F,
                 COLOR_TALKING);
@@ -91,17 +91,17 @@ public class NicknameEntity {
     public void updatePackets(String name, String title) {
         boolean hasTitle = title != null && !title.isBlank();
         if (hasTitle) {
-            packetCharacter = makePacket(
+            textCharacter = makeText(
                 TextUtility.INSTANCE.convertToComponent("<white>" + name + "<newline>" + titleLine(title)),
                 0.2F,
                 COLOR_DEFAULT_BACKGROUND);
         } else {
-            packetCharacter = makePacket(
+            textCharacter = makeText(
                 TextUtility.INSTANCE.convertToComponent(name),
                 0.4F,
                 COLOR_DEFAULT_BACKGROUND);
         }
-        packetOn = makePacket(
+        textOn = makeText(
             TextUtility.INSTANCE.convertToComponent("<white>" + name + "<newline><gray>[" + player.getName() + "]"),
             0.2F,
             COLOR_DEFAULT_BACKGROUND);
@@ -109,17 +109,17 @@ public class NicknameEntity {
         // Talking variants: glow + warm background + speaker icon
         String talkingName = name + " \uD83D\uDD0A";
         if (hasTitle) {
-            packetCharacterTalking = makePacket(
+            textCharacterTalking = makeText(
                 TextUtility.INSTANCE.convertToComponent("<white>" + talkingName + "<newline>" + titleLine(title)),
                 0.2F,
                 COLOR_TALKING);
         } else {
-            packetCharacterTalking = makePacket(
+            textCharacterTalking = makeText(
                 TextUtility.INSTANCE.convertToComponent(talkingName),
                 0.4F,
                 COLOR_TALKING);
         }
-        packetOnTalking = makePacket(
+        textOnTalking = makeText(
             TextUtility.INSTANCE.convertToComponent("<white>" + talkingName + "<newline><gold>[" + player.getName() + "]"),
             0.2F,
             COLOR_TALKING);
@@ -133,10 +133,9 @@ public class NicknameEntity {
         return prefix + title;
     }
 
-    private ClientboundSetEntityDataPacket makePacket(Component name, float height, int backgroundColor) {
-        net.minecraft.world.entity.Display.TextDisplay c = (net.minecraft.world.entity.Display.TextDisplay) ((CraftEntity) mounted).getHandle();
-
-        net.minecraft.world.entity.Display.TextDisplay temp = new net.minecraft.world.entity.Display.TextDisplay(EntityTypes.TEXT_DISPLAY, ((CraftPlayer) player).getHandle().level());
+    private List<DataValue<?>> makeText(Component name, float height, int backgroundColor) {
+        Level level = ((CraftPlayer) player).getHandle().level();
+        net.minecraft.world.entity.Display.TextDisplay temp = new net.minecraft.world.entity.Display.TextDisplay(EntityTypes.TEXT_DISPLAY, level);
 
         temp.setText(PaperAdventure.asVanilla(name));
         temp.setTransformation(new com.mojang.math.Transformation(new Vector3f(0F,height,0F), new Quaternionf(), new Vector3f(1), new Quaternionf()));
@@ -154,30 +153,30 @@ public class NicknameEntity {
 
         temp.remove(RemovalReason.DISCARDED);
 
-        return new ClientboundSetEntityDataPacket(c.getId(), Objects.requireNonNull(nonDefault));
+        return nonDefault;
     }
 
     public void sendOff(Player requester) {
-        send(packetOff, requester);
+        send(textOff, requester);
     }
 
     public void sendCharacter(Player requester) {
-        send(talking ? packetCharacterTalking : packetCharacter, requester);
+        send(talking ? textCharacterTalking : textCharacter, requester);
     }
 
     public void sendOn(Player requester) {
-        send(talking ? packetOnTalking : packetOn, requester);
+        send(talking ? textOnTalking : textOn, requester);
     }
 
     public void sendHiddenOn(Player requester) {
-        send(talking ? packetHiddenOnTalking : packetHiddenOn, requester);
+        send(talking ? textHiddenOnTalking : textHiddenOn, requester);
     }
 
-    private void send(ClientboundSetEntityDataPacket packet, Player requester) {
-        if (packet == null) return;
+    private void send(List<DataValue<?>> text, Player requester) {
+        if (text == null) return;
         if (!SneakyCharacterManager.getInstance().getConfig().getBoolean("see-own-nameplate", false)
                 && requester.getUniqueId().equals(player.getUniqueId())) return;
-        ((CraftPlayer)requester).getHandle().connection.send(packet);
+        ((CraftPlayer)requester).getHandle().connection.send(new ClientboundSetEntityDataPacket(mounted.getEntityId(), text));
     }
 
     public void setTalking(boolean talking) {

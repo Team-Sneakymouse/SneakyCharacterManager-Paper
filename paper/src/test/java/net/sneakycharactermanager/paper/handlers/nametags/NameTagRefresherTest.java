@@ -150,7 +150,7 @@ class NameTagRefresherTest {
         f.vanish(owner, "✦");
         refresher.run();
 
-        f.manager.rebuild(owner); // e.g. a teleport or gamemode change
+        f.manager.rebuild(owner); // e.g. a gamemode change
         f.ticks((int) NametagManager.RENICK_DELAY_TICKS);
         assertTrue(f.manager.isAwaitingRestore(owner.getUniqueId()));
 

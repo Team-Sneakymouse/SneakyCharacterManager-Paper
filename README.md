@@ -270,7 +270,7 @@ Titles (proxy file `titles.yml`, not Paper `config.yml`):
 
 - Stored on the proxy and pushed to each Paper backend on player join / title create
 - `key: "Display Text"` — unlock with `sneakycharacters.title.<key>`; characters store the key; backends resolve display text for the second nameplate line in characters-only mode (styled via Paper `titlePrefix`)
-- A stored title is not shown if its key is missing from the catalog or the player no longer has `sneakycharacters.title.<key>`. The stored key is kept, so re-adding the title or re-granting the permission shows it again. With LuckPerms, permission changes refresh the nameplate on the next tick; otherwise the next nameplate rebuild (character load, title catalog sync, respawn/teleport rebuilds) applies it
+- A stored title is not shown if its key is missing from the catalog or the player no longer has `sneakycharacters.title.<key>`. The stored key is kept, so re-adding the title or re-granting the permission shows it again. With LuckPerms, permission changes refresh the nameplate on the next tick; otherwise the next nameplate rebuild (character load, title catalog sync, respawn) applies it
 - If you previously kept `titles.yml` on Paper, copy it into the proxy plugin data folder once
 
 ## Commands (Paper)
@@ -461,7 +461,7 @@ NameplateAttachments.get().ifPresent(api -> {
 ```
 
 - **One owner per plate, first plugin wins.** While a plugin holds an active attachment, another plugin's `attach` returns `CONFLICT`. The same plugin calling `attach` again gets the same handle, moved to the new anchor.
-- **Survives rebuilds.** Nickname/title/gender changes, `/charreload`, `respawnNameTags`, same-world teleports, gamemode changes, death and vanish rebuild or remove the display; the attachment stays and every new plate goes back onto the anchor with the same blank/excluded settings. The owner needs no plate to attach.
+- **Survives rebuilds.** Nickname/title/gender changes, `/charreload`, `respawnNameTags`, gamemode changes, death and vanish rebuild or remove the display; the attachment stays and every new plate goes back onto the anchor with the same blank/excluded settings. Same-world teleports leave the plate on its anchor. The owner needs no plate to attach.
 - **Releases are terminal** (`NameplateHandle.releaseReason()`): `CLOSED`, `OWNER_QUIT`, `CONSUMER_DISABLED`, `SCM_DISABLED`, `ANCHOR_INVALID` (anchor removed, unloaded, changed world, or refused the plate as a passenger), `OWNER_CHANGED_WORLD`. Afterwards the handle is inert (mutators return `false`) and can never affect a later attachment; attach again for a new handle. There is no callback: check `isActive()` where you use the handle.
 - **Threading.** Everything except `owner()`, `consumer()`, `isActive()` and `releaseReason()` must run on the server main thread and throws `IllegalStateException` otherwise.
 - **Not exposed:** the display entity, packets and SCM's `Nickname` classes.
@@ -470,7 +470,7 @@ The plate display is not persistent (Paper skips non-persistent passengers when 
 
 **Migration (consumers).** This replaces moving SCM's display entity directly. There is no compatibility path: SCM ignores the unreleased `sneakycharactermanager:keep-nameplate` metadata from PR #13, and SCM places and shows every plate itself (a plate moved by another plugin is put back on its player or anchor within a second). SneakyRacials must adopt this API in its own release, pinned to the SCM version that publishes it.
 
-**Known limitation.** Paper refuses API cross-world teleports (`Player#teleport`) of a player carrying passengers before any event fires; an unattached plate rides the player, so this pre-existing behaviour is unchanged. Portal and respawn world changes are unaffected.
+**Changing world.** An unattached plate rides its player to another world (teleport, command or portal): the same display with a new entity id. Paper itself doesn't take passengers along: the `world-change-riders` patch in SneakyPatches does. An attachment ends (`OWNER_CHANGED_WORLD`) and the plate is rebuilt on the player. Respawning after death builds a new plate.
 
 ### Talking lookup (Paper)
 

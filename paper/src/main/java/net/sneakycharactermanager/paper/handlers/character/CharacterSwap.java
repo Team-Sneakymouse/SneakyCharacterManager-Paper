@@ -32,8 +32,7 @@ import net.sneakycharactermanager.paper.util.SkinUtil;
  * <li>Check: both online, distinct, alive, out of bed, in one world, each wearing a character, neither in a load or
  *     another swap.</li>
  * <li>Lock: X is reserved for {@code b} and Y for {@code a}, so no load can put either on any body, and both bodies
- *     are marked as swapping, so nothing can load onto them and their teleports don't rebuild their nameplates, until
- *     the swap returns. A release asked for meanwhile ({@code Puppets.release}) waits until the swap is done.
+ *     are marked as swapping, so nothing can load onto them until the swap returns. A release asked for meanwhile ({@code Puppets.release}) waits until the swap is done.
  *     Everything else that could save, load or quit them (autosave, quits, commands, storage results) runs on the
  *     main thread too, so it can't run in between.</li>
  * <li>Close each body's inventory, whatever is open: as in vanilla, the cursor item and the crafting grid go back

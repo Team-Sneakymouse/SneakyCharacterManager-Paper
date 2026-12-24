@@ -348,13 +348,27 @@ public class NametagManager implements PlateAttachment.Operations {
      * already where it belongs then, and a removed plate is no longer mapped or is fenced by the lifecycle.
      */
     public void plateDismounted(Entity plate) {
+        Player owner = ownerOf(plate);
+        if (owner != null) runLater(owner, 1, this::ensurePlacement);
+    }
+
+    /** {@code viewer} starts tracking a plate, which has no text of its own: sends theirs once their client has it. */
+    public void plateTracked(Entity plate, Player viewer) {
+        Player owner = ownerOf(plate);
+        if (owner == null) return;
+        runLater(owner, 1, current -> {
+            Nickname name = getNickname(current);
+            if (name != null && viewer.isOnline()) refreshNickname(name, viewer);
+        });
+    }
+
+    /** The online owner whose current plate this display is, or null. */
+    private Player ownerOf(Entity plate) {
         UUID plateId = plate.getUniqueId();
         for (Nickname name : nicknames.values()) {
-            if (!plateId.equals(name.display().getUniqueId())) continue;
-            Player owner = Bukkit.getPlayer(UUID.fromString(name.getOwnerUuid()));
-            if (owner != null) runLater(owner, 1, this::ensurePlacement);
-            return;
+            if (plateId.equals(name.display().getUniqueId())) return Bukkit.getPlayer(name.ownerId());
         }
+        return null;
     }
 
     /** Applies the visibility policy for every online viewer of {@code owner}'s plate. */
@@ -689,12 +703,6 @@ public class NametagManager implements PlateAttachment.Operations {
         requireMainThread();
         if (!attachments.isCurrent(attachment)) return;
         releaseOwner(attachment.owner(), ReleaseReason.CLOSED);
-    }
-
-    /** True while an attachment holds the owner's plate on an anchor (not parked). */
-    public boolean hasActiveAnchor(Player owner) {
-        PlateAttachment attachment = attachments.get(owner.getUniqueId());
-        return attachment != null && !attachment.parked();
     }
 
     public boolean isAttached(Player owner) {

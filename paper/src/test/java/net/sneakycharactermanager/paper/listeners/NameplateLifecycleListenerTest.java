@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.Optional;
+import java.util.Set;
 
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -16,11 +17,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
+import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 
 import net.sneakycharactermanager.paper.api.nameplate.NameplateHandle;
 import net.sneakycharactermanager.paper.api.nameplate.ReleaseReason;
 import net.sneakycharactermanager.paper.handlers.nametags.NameplateFixture;
 import net.sneakycharactermanager.paper.handlers.nametags.NameplateFixture.Plate;
+import net.sneakycharactermanager.paper.handlers.nametags.NicknameEntity;
 import net.sneakycharactermanager.paper.handlers.skins.SkinQueue;
 
 /** Terminal releases through the real listeners: each returns the plate and leaves the handle inert. */
@@ -95,6 +98,19 @@ class NameplateLifecycleListenerTest {
 
         f.tick();
         assertSame(owner, plate.vehicle);
+    }
+
+    @Test
+    void aViewerWhoStartsTrackingAPlateGetsItsTextOnTheNextTick() {
+        Plate plate = f.plate(owner);
+        when(plate.display.getScoreboardTags()).thenReturn(Set.of(NicknameEntity.SCOREBOARD_TAG));
+        f.ticks(5); // the nick's own text
+        verify(plate.entity, never()).sendCharacter(viewer);
+
+        listener.onPlateTracked(new PlayerTrackEntityEvent(viewer, plate.display));
+        verify(plate.entity, never()).sendCharacter(viewer);
+        f.tick();
+        verify(plate.entity, times(1)).sendCharacter(viewer);
     }
 
     @Test
