@@ -470,7 +470,7 @@ The plate display is not persistent (Paper skips non-persistent passengers when 
 
 **Migration (consumers).** This replaces moving SCM's display entity directly. There is no compatibility path: SCM ignores the unreleased `sneakycharactermanager:keep-nameplate` metadata from PR #13, and SCM places and shows every plate itself (a plate moved by another plugin is put back on its player or anchor within a second). SneakyRacials must adopt this API in its own release, pinned to the SCM version that publishes it.
 
-**Known limitation.** Paper refuses API cross-world teleports (`Player#teleport`) of a player carrying passengers before any event fires; an unattached plate rides the player, so this pre-existing behaviour is unchanged. Portal and respawn world changes are unaffected.
+**Teleports to another world.** Paper refuses an API teleport (`Player#teleport`, `teleportAsync`, so also `/mv teleport` and plugin portals) of a player to another world while anything rides them, before any event fires. An unattached plate rides its player, so the plate carries the scoreboard tag `teleport.dismount`: SneakyPatches' `world-change-riders` patch (an Ignite mod) takes tagged riders off just before such a teleport. SCM puts the plate back a tick later, rebuilt on the player in the new world, or on the player where they are if the teleport was refused or cancelled. **Known limitation:** without that patch, or while the player carries another rider (Paper's check still applies to those), these teleports are still refused. Vanilla commands (`/tp`, `/execute in`), portals and respawns were never affected.
 
 ### Talking lookup (Paper)
 

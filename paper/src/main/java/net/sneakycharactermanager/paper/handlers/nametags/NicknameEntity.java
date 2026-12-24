@@ -29,6 +29,12 @@ public class NicknameEntity {
 
     /** Scoreboard tag carried by every SCM nameplate display. Not an API. */
     public static final String SCOREBOARD_TAG = "NicknameEntity";
+    /**
+     * Lets SneakyPatches' world-change-riders patch take the plate off just before an API teleport of its player to
+     * another world, which Paper refuses while anything rides the player. The dismount remounts it a tick later, and
+     * the teleport rebuilds it in the new world.
+     */
+    static final String WORLD_TELEPORT_TAG = "teleport.dismount";
 
     private final TextDisplay mounted;
     private final Player player;
@@ -82,6 +88,7 @@ public class NicknameEntity {
         display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
         display.setBrightness(new Display.Brightness(15, 15));
         display.addScoreboardTag(SCOREBOARD_TAG);
+        display.addScoreboardTag(WORLD_TELEPORT_TAG);
     }
 
     public void updatePackets(String name) {

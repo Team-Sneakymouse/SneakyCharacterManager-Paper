@@ -44,8 +44,15 @@ class NicknameEntityConstructionTest {
         InOrder order = inOrder(display, owner);
         order.verify(display).setPersistent(false);
         order.verify(display).addScoreboardTag(NicknameEntity.SCOREBOARD_TAG);
+        order.verify(display).addScoreboardTag(NicknameEntity.WORLD_TELEPORT_TAG);
         order.verify(owner).addPassenger(display);
         order.verify(display).remove();
+    }
+
+    @Test
+    void thePlateMayComeOffForAnotherWorld() {
+        // SneakyPatches' world-change-riders patch matches this exact tag.
+        assertEquals("teleport.dismount", NicknameEntity.WORLD_TELEPORT_TAG);
     }
 
     @Test

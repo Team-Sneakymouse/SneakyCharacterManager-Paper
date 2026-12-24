@@ -172,4 +172,38 @@ class TeleportEventsTest {
 		verify(f.plate(owner).entity).updatePackets("Renamed", null);
 		assertTrue(handle.isActive());
 	}
+
+	/**
+	 * SneakyPatches takes the plate off just before an API teleport to another world (Paper refuses a player with
+	 * riders): the dismount, then the teleport. One plate comes back, on the player in the new world.
+	 */
+	@Test
+	void plateTakenOffForAnotherWorldComesBackOnceThere() {
+		Plate plate = f.plate(owner);
+		plate.vehicle = null;
+		f.manager.plateDismounted(plate.display);
+		teleport(f.otherWorld);
+		when(owner.getWorld()).thenReturn(f.otherWorld);
+		f.ticks(5);
+
+		assertTrue(plate.removed, "the plate left behind is removed");
+		Plate rebuilt = f.plate(owner);
+		assertNotSame(plate, rebuilt);
+		assertSame(owner, rebuilt.vehicle);
+		assertEquals(1, f.platesOf(p -> !p.removed).size(), "never two plates");
+	}
+
+	/** The same, but a listener cancelled the teleport (or Paper refused it for another rider): back on the player. */
+	@Test
+	void plateTakenOffForARefusedTeleportGoesBackOnThePlayer() {
+		Plate plate = f.plate(owner);
+		plate.vehicle = null;
+		f.manager.plateDismounted(plate.display);
+		f.ticks(5);
+
+		assertSame(plate, f.plate(owner));
+		assertFalse(plate.removed);
+		assertSame(owner, plate.vehicle);
+		assertEquals(1, f.platesOf(p -> !p.removed).size());
+	}
 }
