@@ -369,13 +369,16 @@ public class NametagManager implements PlateAttachment.Operations {
         if (owner != null) runLater(owner, 1, this::ensurePlacement);
     }
 
-    /** {@code viewer} starts tracking a plate, which has no text of its own: sends theirs once their client has it. */
+    /**
+     * {@code viewer} starts tracking a plate, which has no text of its own: sends theirs once their client has it.
+     * Too far away for text, they get it from the {@link NameTagRefresher} when they come closer.
+     */
     public void plateTracked(Entity plate, Player viewer) {
         Player owner = ownerOf(plate);
         if (owner == null) return;
         runLater(owner, 1, current -> {
             Nickname name = getNickname(current);
-            if (name != null && viewer.isOnline()) refreshNickname(name, viewer);
+            if (name != null && viewer.isOnline() && inTextRange(name.display().getLocation(), viewer)) refreshNickname(name, viewer);
         });
     }
 
@@ -462,8 +465,7 @@ public class NametagManager implements PlateAttachment.Operations {
         Location at = display.getLocation();
 
         for (Player tracking : display.getTrackedBy()) {
-            Location trackerAt = tracking.getLocation();
-            if (!Objects.equals(trackerAt.getWorld(), at.getWorld()) || at.distanceSquared(trackerAt) > TEXT_RANGE_SQUARED) continue;
+            if (!inTextRange(at, tracking)) continue;
             current.add(tracking.getUniqueId());
             if (previous != null && previous.contains(tracking.getUniqueId())) continue;
             refreshNickname(name, tracking);
@@ -476,6 +478,11 @@ public class NametagManager implements PlateAttachment.Operations {
         }
 
         return current;
+    }
+
+    private static boolean inTextRange(Location plate, Player viewer) {
+        Location viewerAt = viewer.getLocation();
+        return Objects.equals(viewerAt.getWorld(), plate.getWorld()) && plate.distanceSquared(viewerAt) <= TEXT_RANGE_SQUARED;
     }
 
     public void refreshNickname(Nickname name, Player requester) {

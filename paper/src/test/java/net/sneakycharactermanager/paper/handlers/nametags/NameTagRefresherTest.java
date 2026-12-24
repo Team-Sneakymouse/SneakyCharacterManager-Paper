@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.util.Optional;
 
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -62,6 +63,24 @@ class NameTagRefresherTest {
         refresher.run();
         verify(second.entity, times(1)).sendCharacter(a);
         assertEquals(second.displayId, refresher.seen(owner.getUniqueId()).displayId());
+    }
+
+    @Test
+    void aViewerTrackingFromAfarGetsTheCurrentTextWhenTheyComeCloser() {
+        f.nick(owner);
+        Plate plate = f.plate(owner);
+        f.ticks((int) NametagManager.INITIAL_TEXT_DELAY_TICKS);
+        doReturn(new Location(f.world, 101, 64, 0)).when(a).getLocation();
+        plate.trackers.add(a);
+        f.manager.plateTracked(plate.display, a);
+        f.tick();
+        refresher.run();
+        f.manager.nicknamePlayer(owner, "Renamed");
+        verify(plate.entity, never()).sendCharacter(a);
+
+        doReturn(new Location(f.world, 99, 64, 0)).when(a).getLocation();
+        refresher.run();
+        verify(plate.entity, times(1)).sendCharacter(a);
     }
 
     @Test
