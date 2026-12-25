@@ -20,6 +20,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import com.sneakyutils.signals.ChronicleEvent;
+
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 
 /**
@@ -42,6 +44,11 @@ public final class DeadCharacters {
 
     private static final Map<String, Entry> dead = Collections.synchronizedMap(new LinkedHashMap<>());
     private static final Set<String> killable = Collections.synchronizedSet(new LinkedHashSet<>());
+
+    /** Chronicle type ids (contracts for their readers: never rename); README "The admins' record". */
+    static final String DIED = "sneakycharactermanager.character_died";
+    static final String REVIVED = "sneakycharactermanager.character_revived";
+    static final String KILLABLE_CHANGED = "sneakycharactermanager.character_killable_changed";
 
     private DeadCharacters() {}
 
@@ -84,6 +91,7 @@ public final class DeadCharacters {
         if (!changed) return;
         saveKillable();
         changedKillable(characterId, on, false);
+        if (ChronicleEvent.hasListeners()) aboutCharacter(KILLABLE_CHANGED, characterId).detail("killable", on).fire();
     }
 
     /** The online player wearing the character, or null. */
@@ -135,9 +143,46 @@ public final class DeadCharacters {
 
     /** Clears Dead; false if it wasn't dead. */
     public static boolean revive(String characterId) {
-        if (characterId == null || dead.remove(characterId) == null) return false;
+        Entry entry = characterId == null ? null : dead.remove(characterId);
+        if (entry == null) return false;
         saveDead();
+        if (ChronicleEvent.hasListeners()) {
+            aboutCharacter(REVIVED, characterId)
+                    .detail("character_owner", entry.owner().toString())
+                    .detail("character_name", entry.name())
+                    .detail("revive_cost", entry.cost())
+                    .fire();
+        }
         return true;
+    }
+
+    /**
+     * The admins' record: {@code player}'s worn character died for good. {@code killer}: the player who killed them, or
+     * null. {@code whileKillable}: they died while Killable; otherwise an admin or another plugin marked them Dead.
+     */
+    public static void reportDeath(Player player, Entry entry, Player killer, boolean whileKillable) {
+        if (!ChronicleEvent.hasListeners()) return;
+        // An NPC with a player's body is no account: it is left out, as SneakyChronicle's own player.death does.
+        Player by = killer == null || Bukkit.getPlayer(killer.getUniqueId()) == null ? null : killer;
+        ChronicleEvent.of(DIED).actor(player).target(by)
+                .detail("character_id", entry.characterId())
+                .detail("character_owner", entry.owner().toString())
+                .detail("character_name", entry.name())
+                .detail("revive_cost", entry.cost())
+                .detail("while_killable", whileKillable)
+                .fire();
+    }
+
+    /** A report of something done to a character: to its online wearer, where they stand, or else to the character. */
+    private static ChronicleEvent.Builder aboutCharacter(String type, String characterId) {
+        ChronicleEvent.Builder report = ChronicleEvent.of(type).detail("character_id", characterId);
+        Player wearer = wearer(characterId);
+        if (wearer != null) return report.target(wearer).at(wearer.getLocation());
+        try {
+            return report.targetCharacter(UUID.fromString(characterId));
+        } catch (IllegalArgumentException notAUuid) {
+            return report;
+        }
     }
 
     /** The cost to revive for a money-vision worth: whole doom clock seconds, 1 to {@link #MAX_COST}. */
