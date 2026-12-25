@@ -117,11 +117,12 @@ class NametagManagerAttachmentTest {
         Plate rebuilt = f.plate(owner);
         rebuilt.trackers.add(a);
         f.ticks(2);
-        f.nick(owner); // same display, text updated; the first refresh is now stale
-        f.ticks(3);
-        verify(rebuilt.entity, never()).sendCharacter(a);
-        f.ticks(2);
+        f.nick(owner); // same display: its viewers get the new text at once, and the first refresh is now stale
         verify(rebuilt.entity, times(1)).sendCharacter(a);
+        f.ticks(3);
+        verify(rebuilt.entity, times(1)).sendCharacter(a);
+        f.ticks(2);
+        verify(rebuilt.entity, times(2)).sendCharacter(a);
     }
 
     @Test
@@ -535,7 +536,6 @@ class NametagManagerAttachmentTest {
         verify(a).hideEntity(f.plugin, plate.display);
         verify(b).hideEntity(f.plugin, plate.display);
         assertTrue(handle.isActive());
-        assertFalse(f.manager.hasActiveAnchor(owner));
 
         assertTrue(handle.moveTo(shell));
         assertSame(shell, plate.vehicle);

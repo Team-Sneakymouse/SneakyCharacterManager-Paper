@@ -30,7 +30,7 @@ final class CharacterPanel {
 
     /** MagicSpells' characterRace numbers (SneakyRacials config.yml race.variable-races; 5 dragon, 6 wildborne). */
     private static final List<String> RACE_NUMBERS = List.of("believer", "elf", "dwarf", "kobold", "fae", "dragon", "wildborne",
-            "giant", "gnome", "turtle", "centaur", "ogre");
+            "giant", "gnome", "turtle", "centaur", "ogre", "sprite", "mermaid");
 
     final CharacterKey key;
     String race;

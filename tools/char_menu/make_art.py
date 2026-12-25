@@ -125,6 +125,8 @@ HOTBAR_Y = 197
 # Must match MenuText.RACES / CharacterSelectionMenu. The bottom panel takes the look of the race's SneakyHud party panel
 # (party/panel.png, 9-sliced) and hotbar frame. Believers and lurikeen have no HUD look of their own: the default one.
 RACES = ["ageless", "centaur", "dragon", "dwarf", "elf", "fae", "giant", "gnome", "kobold", "ogre", "turtle", "wildborne"]
+# Races added after the dead look: they follow it in the font, so the codes before them (and jars already out) stay right.
+LATER_RACES = ["mermaid"]
 HUD_TEX = "mythichud/source-pack/assets/mythichud/textures/assets/sneakyhud"
 HUD_ROOT = None  # set by write_pack / mockup: the craftengine-resources root
 
@@ -152,7 +154,10 @@ def _common(im, box):
 
 def race_style(race):
     """Colours and source images for one race's panel, from its HUD textures."""
-    panel_im = _hud(race, "party/panel.png")
+    try:  # a panel drawn for slicing, where the party one has a picture on it (SneakyHud's draw_races.py)
+        panel_im = _hud(race, "party/panel_menu.png")
+    except FileNotFoundError:
+        panel_im = _hud(race, "party/panel.png")
     hot = _hud(race, "hotbar/frame.png")
     page = _common(panel_im, (6, 6, 104, 34))
     edge = panel_im.getpixel((0, 20))[:3]
@@ -178,7 +183,7 @@ DEFAULT_STYLE = {"panel": None, "page": BG, "edge": FRAME_DARK, "accent": GOLD_D
 
 
 # ---------------------------------------------------------------- the dead look (DeadCharacters)
-# A dead character's panel: black and red, with blood marks. Its font codes follow the races' (look len(RACES) + 1).
+# A dead character's panel: black and red, with blood marks. Its font codes follow RACES' (look len(RACES) + 1).
 DEAD = "dead"
 BLOOD_DARK = (92, 0, 0)
 BLOOD = (150, 8, 8)
@@ -294,7 +299,7 @@ def swell(d, x, y, s, cols=1, rows=1):
 # The panel (must match CharacterSelectionMenu.title()/fillPanel()):
 #   name band y 126..136; the portrait box over the 2 x 2 slots of cols 0-1, rows 6-7 (x 7..42, y 138..173); under it
 #   (row 8) the race well (col 0) and the title & pronouns well (col 1); row 6 right: the wallet, a coin well at col 2
-#   and a wide strip (x 62..168) for the amount; hotbar: Play (cols 0-2), play time strip (x 61..168, clock at 62).
+#   and a wide strip (x 62..168) for the amount, the NPC button under the coin (npc_button); hotbar: Play (cols 0-2), play time strip (x 61..168, clock at 62).
 WALLET_STRIP = (62, 168)
 PLAYED_STRIP = (61, 168)
 PORTRAIT_BOX = (7, 138, 42, 173)
@@ -348,6 +353,27 @@ def draw_panel(im, s):
     # play time (art only: the hotbar row shows in the HUD too, so nothing visible may be an item there)
     rect(d, PLAYED_STRIP[0], y + 1, PLAYED_STRIP[1], y + 16, s["strip"])
     im.alpha_composite(icon(*ICONS["playtime"]), (PLAYED_STRIP[0] + 1, HOTBAR_Y))
+
+
+NPC_WELL = (43, INV_Y + 18 - 1)   # under the coin: the slot of the player's row 7, col 2
+
+
+def npc_button(s):
+    """The NPC button (Rob, 2026-12-23): N P C in blue, red and green in a slot well of look s. A glyph of its own, so
+    CharacterSelectionMenu draws it only when the button is there."""
+    im = Image.new("RGBA", (18, 18))
+    d = ImageDraw.Draw(im)
+    swell(d, 0, 0, s)
+    rect(d, 1, 4, 16, 13, (22, 18, 28))
+    letters = (("#..#", "##.#", "##.#", "#.##", "#.##", "#..#", "#..#", "#..#"),
+               ("###.", "#..#", "#..#", "#..#", "###.", "#...", "#...", "#..."),
+               (".###", "#...", "#...", "#...", "#...", "#...", "#...", ".###"))
+    for i, (rows, c) in enumerate(zip(letters, ((92, 160, 255), (255, 78, 66), (92, 224, 92)))):
+        for y, row in enumerate(rows):
+            for x, ch in enumerate(row):
+                if ch == "#":
+                    im.putpixel((2 + 5 * i + x, 5 + y), c + (255,))
+    return im
 
 
 def screen(race=None):
@@ -610,7 +636,7 @@ def _dead_icon():
 ICONS["dead"] = _dead_icon()
 
 # The race picker's icons (CharacterOptionsMenu.RACES): each race's SneakyHud power icon on a 16 x 16 canvas.
-PICKER_RACES = ["elf", "dwarf", "fae", "kobold", "turtle"]
+PICKER_RACES = ["elf", "dwarf", "fae", "kobold", "turtle", "mermaid"]
 
 
 def race_icon(race):
@@ -754,6 +780,7 @@ def write_pack(root):
 # ---------------------------------------------------------------- title font (must match menu/MenuText.java)
 ART_BASE = 0xE200     # screen tiles: code = ART_BASE + row * 6 + col
 FRAME_BASE = 0xE240   # selected-slot frame, one code per character row 0..4
+NPC_BASE = 0xE260     # the NPC button, one code per look (the default one first)
 TILE = 128            # texels (32 GUI px); the client's font atlas pages are 256 px
 RACE_BASE = 0xE300    # per-look screens (all 7 tile rows): code = RACE_BASE + look_index * 0x30 + row * 6 + col
 RACE_FIRST_ROW = 0
@@ -784,7 +811,7 @@ def write_font(lom):
         tile.save(tex / name)
         providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": tile.height // SCALE,
                           "ascent": 13 - r * TILE // SCALE, "chars": [chr(ART_BASE + r * 6 + c)]})
-    for i, race in enumerate(RACES + [DEAD]):
+    for i, race in enumerate(looks()):
         (tex / race).mkdir(exist_ok=True)
         for old in (tex / race).glob("*.png"):
             old.unlink()
@@ -800,6 +827,11 @@ def write_font(lom):
     for r in range(5):
         providers.append({"type": "bitmap", "file": "lom:font/charmenu/frame.png", "height": 18,
                           "ascent": 13 - (17 + 18 * r), "chars": [chr(FRAME_BASE + r)]})
+    for i, race in enumerate([None] + looks()):
+        name = f"{race}/npc.png" if race else "npc.png"
+        big(npc_button(style(race))).save(tex / name)
+        providers.append({"type": "bitmap", "file": f"lom:font/charmenu/{name}", "height": 18, "ascent": 13 - NPC_WELL[1],
+                          "chars": [chr(NPC_BASE + i)]})
     path = lom / "font/charmenu/art.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"providers": providers}, ensure_ascii=True, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -877,14 +909,19 @@ def face(skin_path, size=16):
     return f.resize((size, size), Image.NEAREST)
 
 
+def looks():
+    """Every look but the default one, in font order."""
+    return RACES + [DEAD] + LATER_RACES
+
+
 def _hex(c):
     return "0x%02X%02X%02X" % c
 
 
 def write_java():
     """menu/MenuRaces.java: the races with a panel look, in font order, and their text colours."""
-    rows = [DEFAULT_STYLE] + [race_style(r) for r in RACES] + [dead_style()]
-    names = ", ".join(f'"{r}"' for r in RACES)
+    rows = [DEFAULT_STYLE] + [style(look) for look in looks()]
+    names = ", ".join(f'"{look}"' for look in looks())
     ink = ", ".join(_hex(s["ink"]) for s in rows)
     label = ", ".join(_hex(s["label"]) for s in rows)
     out = Path(__file__).resolve().parents[2] / "paper/src/main/java/net/sneakycharactermanager/paper/handlers/character/menu/MenuRaces.java"
@@ -902,10 +939,14 @@ public final class MenuRaces {{
 
     private MenuRaces() {{}}
 
-    /** Font order (SneakyHud texture folders). Believers have no HUD look: the default one. */
-    public static final List<String> RACES = List.of({names});
-    /** A dead character's look (DeadCharacters): black and red with blood, after the races' in the font. */
-    public static final int DEAD = RACES.size() + 1;
+    private static final String DEAD_LOOK = "dead";
+    /**
+     * Font order: races (SneakyHud texture folders) and the dead look, which keeps its place, so races added later come
+     * after it. Believers have no HUD look: the default one.
+     */
+    public static final List<String> LOOKS = List.of({names});
+    /** A dead character's look (DeadCharacters): black and red with blood. */
+    public static final int DEAD = LOOKS.indexOf(DEAD_LOOK) + 1;
     private static final int[] INK = {{{ink}}};
     private static final int[] LABEL = {{{label}}};
 
@@ -913,7 +954,7 @@ public final class MenuRaces {{
     public static int look(String race) {{
         if (race == null) return 0;
         String r = race.toLowerCase(Locale.ROOT).trim();
-        return RACES.indexOf(r) + 1;
+        return r.equals(DEAD_LOOK) ? 0 : LOOKS.indexOf(r) + 1;
     }}
 
     public static int ink(int look) {{
@@ -936,13 +977,13 @@ def mockup(pack, out, one=None, cards=None):
     global HUD_ROOT
     HUD_ROOT = pack
     draw0, width = font_drawer(pack)
-    looks = [None] + RACES + [DEAD]
+    all_looks = [None] + looks()
     skins = sorted(Path(__file__).resolve().parents[4].joinpath("knowledge/world/reference/npc-skins").glob("*.png"))[:6]
     dealt = cards and [Image.open(cards).convert("RGBA").crop((1000 * i, 0, 1000 * i + 1000, 700)) for i in range(3)]
     cols = 5
-    sheet_rows = (len(looks) + cols - 1) // cols
+    sheet_rows = (len(all_looks) + cols - 1) // cols
     big_img = Image.new("RGBA", ((W + 8) * cols * 4 + 32, (222 + 8) * sheet_rows * 4 + 32), (24, 24, 28, 255))
-    for n, race in enumerate(looks):
+    for n, race in enumerate(all_looks):
         s = style(race)
         texts = []
         shot = screen(race)
@@ -955,6 +996,7 @@ def mockup(pack, out, one=None, cards=None):
         texts.append((8, 6, "Characters", GOLD))
         texts.append((88 - width("Page 1/2") // 2, 112, "Page 1/2", s["ink"]))
         shot.alpha_composite(face(skins[2], 32), (9, 140))
+        shot.alpha_composite(npc_button(s), NPC_WELL)
         if race == DEAD:
             st = dead_stamp()
             rot = st.rotate(12, expand=True, resample=Image.NEAREST)

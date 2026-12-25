@@ -23,7 +23,6 @@ import net.sneakycharactermanager.paper.api.nameplate.NameplateHandle;
 import net.sneakycharactermanager.paper.api.nameplate.ReleaseReason;
 import net.sneakycharactermanager.paper.handlers.nametags.NameplateFixture;
 import net.sneakycharactermanager.paper.handlers.nametags.NameplateFixture.Plate;
-import net.sneakycharactermanager.paper.listeners.TeleportEvents.Action;
 
 class TeleportEventsTest {
 
@@ -55,18 +54,6 @@ class TeleportEventsTest {
 	}
 
 	@Test
-	void decisionTable() {
-		assertEquals(Action.NONE, TeleportEvents.decide(true, true, false, false), "ride seats keep their plate");
-		assertEquals(Action.NONE, TeleportEvents.decide(true, false, true, true), "plate is on the anchor");
-		assertEquals(Action.REBUILD, TeleportEvents.decide(true, false, false, false));
-		assertEquals(Action.REBUILD, TeleportEvents.decide(true, false, true, false), "parked plate rides the player");
-		assertEquals(Action.REBUILD, TeleportEvents.decide(false, false, false, false));
-		assertEquals(Action.REBUILD, TeleportEvents.decide(false, true, false, false));
-		assertEquals(Action.RELEASE_THEN_REBUILD, TeleportEvents.decide(false, false, true, true));
-		assertEquals(Action.RELEASE_THEN_REBUILD, TeleportEvents.decide(false, false, true, false));
-	}
-
-	@Test
 	void onlyNonCancelledTeleportsAtMonitor() throws NoSuchMethodException {
 		EventHandler handler = TeleportEvents.class.getMethod("onGamemodeChange", PlayerTeleportEvent.class).getAnnotation(EventHandler.class);
 		assertTrue(handler.ignoreCancelled(), "Bukkit skips the handler for cancelled teleports");
@@ -74,24 +61,13 @@ class TeleportEventsTest {
 	}
 
 	@Test
-	void riderCarriedByAVehicleKeepsItsPlate() {
+	void aPlateOnThePlayerRidesAlong() {
 		Plate plate = f.plate(owner);
-		when(owner.isInsideVehicle()).thenReturn(true);
 		teleport(f.world);
+		teleport(f.otherWorld);
 		f.ticks(5);
 		assertFalse(plate.removed);
 		assertSame(plate, f.plate(owner));
-	}
-
-	@Test
-	void plainTeleportRebuildsAfterTwoTicks() {
-		Plate plate = f.plate(owner);
-		teleport(f.world);
-		assertTrue(plate.removed);
-		f.tick();
-		assertNull(f.manager.getNickname(owner));
-		f.tick();
-		assertNotSame(plate, f.plate(owner));
 	}
 
 	@Test
@@ -124,7 +100,7 @@ class TeleportEventsTest {
 
 	@Test
 	void pendingRenickIsDroppedWhenSomethingElseRebuiltThePlate() {
-		teleport(f.world);
+		f.manager.rebuild(owner);
 		f.tick();
 		f.nick(owner); // e.g. CharacterLoader finished meanwhile
 		Plate loaded = f.plate(owner);
@@ -137,7 +113,7 @@ class TeleportEventsTest {
 
 	@Test
 	void pendingRenickIsDroppedAfterAnUnnick() {
-		teleport(f.world);
+		f.manager.rebuild(owner);
 		f.tick();
 		when(owner.isDead()).thenReturn(true);
 		f.manager.unnicknamePlayer(owner); // DeathListener
@@ -148,7 +124,7 @@ class TeleportEventsTest {
 
 	@Test
 	void attachDuringAPendingRenickPlacesTheRebuiltPlateOnTheAnchor() {
-		teleport(f.world);
+		f.manager.rebuild(owner);
 		Entity shell = f.anchor("shell");
 		NameplateHandle handle = attach(shell); // no plate exists right now
 		f.ticks(2);

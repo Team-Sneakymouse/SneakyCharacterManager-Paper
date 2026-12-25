@@ -1,11 +1,13 @@
 package net.sneakycharactermanager.paper.handlers.character;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -24,6 +26,7 @@ import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.character.CharacterKey;
 import net.sneakycharactermanager.paper.commands.CommandCharGender;
 import net.sneakycharactermanager.paper.handlers.character.menu.MenuItems;
+import net.sneakycharactermanager.paper.handlers.character.menu.MenuText;
 import net.sneakycharactermanager.paper.handlers.titles.TitleSelectionMenu;
 
 /**
@@ -31,13 +34,20 @@ import net.sneakycharactermanager.paper.handlers.titles.TitleSelectionMenu;
  * total level). Both change the character the player is playing, so they open only for that one (see {@link #refusal}).
  * Races change through SneakyRacials ({@code racials race <player> <race>}, which sets the worn character's race);
  * titles open SCM's {@link TitleSelectionMenu}, pronouns go through {@link CommandCharGender#apply}.
+ * Both are card screens in the wallet's window, drawn in the title; the player's own items show in its lower half.
  */
 public final class CharacterOptionsMenu implements Listener {
 
     /** The races players may pick here, and nothing else. */
-    public static final List<String> RACES = List.of("elf", "dwarf", "fae", "kobold", "turtle");
-    private static final int SIZE = 27;
-    private static final int BACK_SLOT = 18;
+    public static final List<String> RACES = List.of("elf", "dwarf", "fae", "kobold", "turtle", "mermaid");
+    private static final int SIZE = 54;
+    private static final int BACK_SLOT = 45;
+    private static final int PREV_SLOT = 51;
+    private static final int NEXT_SLOT = 53;
+    private static final int CARD_COLUMNS = 3;
+    private static final int CARDS_PER_PAGE = 6;
+    /** The wallet's text colours, and its green for the current choice. */
+    private static final int GOLD = 0xF6C85A, CREAM = 0xF5ECD7, MUTED = 0xA9BFA0, GREEN = 0x8CD678;
     private static final String L = CharacterSelectionMenu.LEFT_CLICK;
 
     /**
@@ -62,38 +72,110 @@ public final class CharacterOptionsMenu implements Listener {
     }
 
     public void openRaces(Player player, CharacterKey key, String current) {
-        Holder h = new Holder(key, "&8Choose a race");
-        int slot = 11;
+        List<Card> cards = new ArrayList<>();
         for (String race : RACES) {
             String name = race.substring(0, 1).toUpperCase(Locale.ROOT) + race.substring(1);
             boolean is = race.equalsIgnoreCase(current);
-            h.set(slot++, MenuItems.icon("race_" + race, (is ? "&a" : "&e") + name,
-                    List.of(is ? "&aYour race now." : L + "&7Become " + (startsWithVowel(name) ? "an " : "a ") + name + ".")),
-                    p -> pickRace(p, key, race, name));
+            cards.add(new Card("race_" + race, name, is,
+                    List.of(is ? "&aYour race now." : L + "&7Become " + (startsWithVowel(name) ? "an " : "a ") + name + "."),
+                    p -> pickRace(p, key, race, name)));
         }
-        h.set(BACK_SLOT, MenuItems.icon("prev", "&aBack", List.of(L + "&7Back to your characters.")), this::back);
-        player.openInventory(h.inventory);
+        String shown = current == null ? "..." : current.equals("-") ? "none" : current;
+        open(player, new Screen("Choose a race", nameOf(player, key), "Your race", shown, cards), pageOfCurrent(cards));
     }
 
     public void openIdentity(Player player, CharacterKey key) {
         Character c = Character.get(player);
         if (c == null || !c.getKey().equals(key)) return;
-        Holder h = new Holder(key, "&8Title & Pronouns");
         String title = titleDisplay(c.getTitle());
-        h.set(10, MenuItems.icon("identity", "&eTitle: &f" + (title.isEmpty() ? "none" : title),
-                List.of(L + "&7Choose a title.")), p -> SneakyCharacterManager.getInstance().titleSelectionMenu.open(p));
+        String shown = title.isEmpty() ? "none" : title;
+        List<Card> cards = new ArrayList<>();
+        cards.add(new Card("identity", "Title", false, List.of("&7Now: &f" + shown, L + "&7Choose a title."),
+                p -> SneakyCharacterManager.getInstance().titleSelectionMenu.open(p)));
         Gender[] genders = {Gender.MASCULINE, Gender.FEMININE, Gender.NONBINARY, null};
         String[] icons = {"gender_masculine", "gender_feminine", "gender_nonbinary", "gender_clear"};
         for (int i = 0; i < genders.length; i++) {
             Gender g = genders[i];
             boolean is = c.getGender() == g;
             String label = g == null ? "No pronouns" : CharacterPanel.pronouns(g);
-            h.set(12 + i, MenuItems.icon(icons[i], (is ? "&a" : "&e") + label,
-                    List.of(is ? "&aShown now." : L + "&7Use " + label.toLowerCase(Locale.ROOT) + ".")),
-                    p -> pickGender(p, key, g));
+            cards.add(new Card(icons[i], label, is,
+                    List.of(is ? "&aShown now." : L + "&7Use " + label.toLowerCase(Locale.ROOT) + "."), p -> pickGender(p, key, g)));
         }
-        h.set(BACK_SLOT, MenuItems.icon("prev", "&aBack", List.of(L + "&7Back to your characters.")), this::back);
+        open(player, new Screen("Title & Pronouns", nameOf(player, key), "Title", shown, cards), pageOfCurrent(cards));
+    }
+
+    /** One choice: its icon ({@code lom:charmenu_icon}), name, whether it's the current one, its hover lines, its click. */
+    record Card(String icon, String name, boolean current, List<String> hint, Consumer<Player> action) {}
+
+    /** A card screen: any number of cards, six to a page. The box under the header says what's chosen now. */
+    record Screen(String header, String character, String label, String value, List<Card> cards) {}
+
+    static int pages(int cards) {
+        return Math.max(1, (cards + CARDS_PER_PAGE - 1) / CARDS_PER_PAGE);
+    }
+
+    /** The page (from 0) with the current choice, or the first. */
+    static int pageOfCurrent(List<Card> cards) {
+        for (int i = 0; i < cards.size(); i++) if (cards.get(i).current()) return i / CARDS_PER_PAGE;
+        return 0;
+    }
+
+    /** The top left chest slot of the page's nth card: cards are 3 x 2 slots, in rows 1-2 and 3-4. */
+    static int cardSlot(int n) {
+        return 9 + 18 * (n / CARD_COLUMNS) + 3 * (n % CARD_COLUMNS);
+    }
+
+    private static List<Card> onPage(Screen screen, int page) {
+        int from = page * CARDS_PER_PAGE;
+        return screen.cards().subList(from, Math.min(from + CARDS_PER_PAGE, screen.cards().size()));
+    }
+
+    /** The screen's art and text: the wallet's window (tools/char_menu/picker_art.py) with a card per choice. */
+    static Component title(Screen screen, int page) {
+        MenuText t = new MenuText().picker();
+        List<Card> cards = onPage(screen, page);
+        for (int n = 0; n < cards.size(); n++) t.card(n / CARD_COLUMNS, n % CARD_COLUMNS, cards.get(n).current());
+        int pages = pages(screen.cards().size());
+        if (page > 0) t.arrow(false, PREV_SLOT % 9);
+        if (page < pages - 1) t.arrow(true, NEXT_SLOT % 9);
+
+        t.header(9, screen.header(), GOLD);
+        t.right(167, 6, MenuText.fit(screen.character(), 70), MUTED);
+        t.text(12, 22, screen.label(), GOLD);
+        t.right(164, 22, MenuText.fit(screen.value(), 144 - MenuText.width(screen.label())), CREAM);
+        for (int n = 0; n < cards.size(); n++) {
+            Card card = cards.get(n);
+            t.center(34 + 54 * (n % CARD_COLUMNS), 55 + 36 * (n / CARD_COLUMNS), MenuText.fit(card.name(), 48),
+                    card.current() ? GREEN : GOLD);
+        }
+        t.text(29, 112, "Back", MUTED);
+        if (pages > 1) t.center(142, 112, (page + 1) + "/" + pages, MUTED);
+        return t.build();
+    }
+
+    private void open(Player player, Screen screen, int page) {
+        Holder h = new Holder(title(screen, page));
+        List<Card> cards = onPage(screen, page);
+        for (int n = 0; n < cards.size(); n++) {
+            Card card = cards.get(n);
+            String name = (card.current() ? "&a" : "&e") + card.name();
+            ItemStack around = MenuItems.button(name, card.hint());
+            for (int i = 0; i < 6; i++)
+                h.set(cardSlot(n) + 9 * (i / 3) + i % 3,
+                        i == 1 ? MenuItems.icon(card.icon(), name, card.hint()) : around, card.action());
+        }
+        ItemStack back = MenuItems.button("&aBack", List.of(L + "&7Back to your characters."));
+        for (int slot = BACK_SLOT; slot < BACK_SLOT + 3; slot++) h.set(slot, back, this::back);
+        if (page > 0) h.set(PREV_SLOT, MenuItems.button("&ePrevious page", List.of()), p -> open(p, screen, page - 1));
+        if (page < pages(screen.cards().size()) - 1)
+            h.set(NEXT_SLOT, MenuItems.button("&eNext page", List.of()), p -> open(p, screen, page + 1));
         player.openInventory(h.inventory);
+    }
+
+    /** The played character's name for the header, or "" if it's no longer key's. */
+    private static String nameOf(Player player, CharacterKey key) {
+        Character c = Character.get(player);
+        return c == null || !c.getKey().equals(key) ? "" : CharacterSelectionMenu.strip(c.getNameUnformatted());
     }
 
     private void pickRace(Player player, CharacterKey key, String race, String name) {
@@ -135,19 +217,17 @@ public final class CharacterOptionsMenu implements Listener {
         return !s.isEmpty() && "AEIOU".indexOf(java.lang.Character.toUpperCase(s.charAt(0))) >= 0;
     }
 
-    private static net.kyori.adventure.text.Component text(String s) {
+    private static Component text(String s) {
         return TextUtility.INSTANCE.convertToComponent(s);
     }
 
     /** One open sub-menu: its buttons and what each does. */
     static final class Holder implements DisplayOnlyInventoryHolder {
-        final CharacterKey key;
         final Inventory inventory;
         final Map<Integer, Consumer<Player>> actions = new HashMap<>();
 
-        Holder(CharacterKey key, String title) {
-            this.key = key;
-            this.inventory = Bukkit.createInventory(this, SIZE, text(title));
+        Holder(Component title) {
+            this.inventory = Bukkit.createInventory(this, SIZE, title);
         }
 
         void set(int slot, ItemStack item, Consumer<Player> action) {

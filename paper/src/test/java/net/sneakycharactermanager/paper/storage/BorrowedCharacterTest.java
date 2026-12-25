@@ -192,7 +192,8 @@ class BorrowedCharacterTest {
 
         backend.submit(body, new CharacterRequest.Select(bodyId.toString(), "shared-id")); // back to its own, same ID
         assertEquals(bodysOwn, Character.get(body).getKey());
-        assertEquals(List.of(data.resolve(ownerId.toString()).resolve("shared-id.yml")), saves); // switching saved X's file
+        Path ownersFile = data.resolve(ownerId.toString()).resolve("shared-id.yml");
+        assertEquals(List.of(ownersFile, ownersFile), saves); // switching saved X's file, before and after LoadCharacterEvent
         api.statements.clear(); api.bindings.clear();
 
         resolve.complete(hit());

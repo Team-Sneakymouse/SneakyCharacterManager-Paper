@@ -37,6 +37,16 @@ public final class MenuText {
     private static final int[] SYMBOL_GLYPHS = {8, 7, 6, 8, 8};
 
     private static final Key ART_FONT = Key.key("lom", "charmenu/art");
+    /** The card screens' font (tools/char_menu/picker_art.py), and the wallet's text fonts: the same widths as ours. */
+    private static final Key PICKER_FONT = Key.key("lom", "charmenu/picker");
+    private static final String OWN_LINES = "leaderboards/menu/line_", WALLET_LINES = "npc3/line_";
+    private static final Key NAME_FONT = Key.key("lom", "npc3/name");
+    /** Advance of ASCII 32..126 in NAME_FONT (from SneakyNPCs' npc3_font.txt). */
+    private static final int[] NAME_WIDTHS = {
+        3, 3, 4, 5, 5, 8, 7, 2, 3, 3, 4, 5, 2, 3, 2, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 3, 5, 5, 5, 5, 9, 7, 6, 7, 6,
+        6, 6, 7, 6, 2, 5, 7, 6, 7, 6, 7, 6, 7, 7, 6, 6, 6, 6, 9, 6, 6, 6, 3, 3, 3, 5, 6, 3, 5, 6, 5, 5, 5, 4, 5, 5, 2,
+        3, 5, 2, 8, 5, 6, 6, 5, 4, 5, 3, 5, 5, 8, 5, 5, 5, 4, 2, 4, 5
+    };
     private static final TextColor WHITE = TextColor.color(0xFFFFFF);
     /** The art: 176 x 222 container px cut into 32 px tiles, 6 per row (the last 16 px wide), 7 rows (the last 30 tall). */
     private static final int ART_BASE = 0xE200;
@@ -45,9 +55,16 @@ public final class MenuText {
     private static final int TILE_ROWS = 7;
     /** The selected-slot frame (18 x 18), one code per character row 0..4. */
     private static final int FRAME_BASE = 0xE240;
+    /** The NPC button, one code per look. */
+    private static final int NPC_BASE = 0xE260;
+    /** The card screens: window tiles (8 rows), a card per card row (plain, then current), the page arrows. */
+    private static final int PICKER_ROWS = 8;
+    private static final int CARD_BASE = 0xE230;
+    private static final int ARROW_BASE = 0xE234;
 
     private Component title = Component.empty();
     private int pen = 8;
+    private String lines = OWN_LINES;
 
     public MenuText text(int x, int y, String text, int color) {
         moveTo(x);
@@ -112,10 +129,47 @@ public final class MenuText {
         return glyph(7 + 18 * col, (char) (FRAME_BASE + row), 19);
     }
 
+    /** The NPC button (18 x 18) under the wallet's coin, in a look's slot well. */
+    public MenuText npc(int look) {
+        return glyph(43, (char) (NPC_BASE + look), 19);
+    }
+
+    /** The card screens' window, under everything else: call first. The text after it is in the wallet's font. */
+    public MenuText picker() {
+        lines = WALLET_LINES;
+        for (int row = 0; row < PICKER_ROWS; row++)
+            for (int col = 0; col < TILE_COLUMNS; col++)
+                glyph(PICKER_FONT, col * TILE, (char) (ART_BASE + row * TILE_COLUMNS + col), (col == TILE_COLUMNS - 1 ? 16 : TILE) + 1);
+        return this;
+    }
+
+    /** A card over 3 x 2 slots: row 0..1, col 0..2. */
+    public MenuText card(int row, int col, boolean current) {
+        return glyph(PICKER_FONT, 6 + 54 * col, (char) (CARD_BASE + (current ? 2 : 0) + row), 57);
+    }
+
+    /** The previous or next page's arrow, over chest slot col of the last row. */
+    public MenuText arrow(boolean next, int col) {
+        return glyph(PICKER_FONT, 6 + 18 * col, (char) (ARROW_BASE + (next ? 1 : 0)), 21);
+    }
+
+    /** A card screen's header, in the wallet's larger font. */
+    public MenuText header(int x, String text, int color) {
+        moveTo(x);
+        String clean = clean(text);
+        title = title.append(Component.text(kerned(clean)).font(NAME_FONT).color(TextColor.color(color)));
+        for (char c : clean.toCharArray()) pen += NAME_WIDTHS[c - 32];
+        return this;
+    }
+
     /** An art glyph with its left edge at x; advance is its width + 1 (the client's gap after bitmap glyphs). */
     private MenuText glyph(int x, char code, int advance) {
+        return glyph(ART_FONT, x, code, advance);
+    }
+
+    private MenuText glyph(Key font, int x, char code, int advance) {
         moveTo(x);
-        title = title.append(Component.text(code).font(ART_FONT).color(WHITE));
+        title = title.append(Component.text(code).font(font).color(WHITE));
         pen += advance;
         return this;
     }
@@ -176,8 +230,8 @@ public final class MenuText {
         return cut.stripTrailing() + "..";
     }
 
-    private static Key line(int y) {
-        return Key.key("lom", "leaderboards/menu/line_" + Math.max(FIRST_LINE, Math.min(LAST_LINE, y)));
+    private Key line(int y) {
+        return Key.key("lom", lines + Math.max(FIRST_LINE, Math.min(LAST_LINE, y)));
     }
 
     private static Key money(int y) {

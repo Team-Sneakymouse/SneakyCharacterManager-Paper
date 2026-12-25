@@ -119,7 +119,8 @@ class CharacterOwnerFileTest {
 
         character(wearerId, "own").load();
 
-        assertEquals(List.of(ownersFile.toPath()), writes);
+        // Before and after LoadCharacterEvent, both to the owner's file (InventoryHandoverTest).
+        assertEquals(List.of(ownersFile.toPath(), ownersFile.toPath()), writes);
         verify(wearer).teleport(new Location(null, 10, 65, 0));
     }
 

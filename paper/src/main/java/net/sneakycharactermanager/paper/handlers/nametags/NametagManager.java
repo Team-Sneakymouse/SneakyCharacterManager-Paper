@@ -46,7 +46,10 @@ public class NametagManager implements PlateAttachment.Operations {
     private final Function<Player, String> vanishPlaceholder;
 
     private final Set<String> hidingOwnName = new HashSet<>();
+    /** Changed only by {@link #addPlate}, {@link #removePlate} and {@link #unnickAll}, together with its index. */
     private final Map<String, Nickname> nicknames = new HashMap<>();
+    /** The owner of each plate in {@link #nicknames}, by the plate's display, whose UUID never changes. */
+    private final Map<UUID, UUID> plateOwners = new HashMap<>();
     private final PlateAttachmentRegistry attachments = new PlateAttachmentRegistry();
     /** Per-owner lifecycle generation, bumped on every nick/unnick; fences delayed work. Values never repeat. */
     private final Map<UUID, Long> lifecycles = new HashMap<>();
@@ -205,14 +208,16 @@ public class NametagManager implements PlateAttachment.Operations {
         Nickname name = nicknames.get(id.toString());
         if (name != null && !name.isValid()) {
             // Removed behind SCM's back (e.g. /kill): never keep updating a dead display.
-            nicknames.remove(id.toString());
+            removePlate(id);
             name = null;
         }
         if (name == null) {
             name = factory.create(player, nickname, titleDisplay);
-            nicknames.put(id.toString(), name);
+            addPlate(id, name);
         } else {
             name.setNickname(nickname, titleDisplay);
+            // Whoever sees the plate still reads its previous text, another character's after a load: replace it now.
+            refreshNicknames(player, name, null);
         }
         suppressedPlates.remove(id);
         bumpLifecycle(id);
@@ -225,6 +230,17 @@ public class NametagManager implements PlateAttachment.Operations {
             if (built == null) return;
             refreshNicknames(current, built, null);
         });
+    }
+
+    private void addPlate(UUID owner, Nickname name) {
+        nicknames.put(owner.toString(), name);
+        plateOwners.put(name.display().getUniqueId(), owner);
+    }
+
+    private Nickname removePlate(UUID owner) {
+        Nickname name = nicknames.remove(owner.toString());
+        if (name != null) plateOwners.remove(name.display().getUniqueId());
+        return name;
     }
 
     private String resolveTitleDisplay(Player player) {
@@ -255,7 +271,7 @@ public class NametagManager implements PlateAttachment.Operations {
      * */
     public void unnicknamePlayer(Player player) {
         UUID id = player.getUniqueId();
-        Nickname nickname = nicknames.remove(id.toString());
+        Nickname nickname = removePlate(id);
         suppressedPlates.remove(id);
         bumpLifecycle(id);
         if (nickname != null) {
@@ -307,6 +323,7 @@ public class NametagManager implements PlateAttachment.Operations {
             }
         }
         nicknames.clear();
+        plateOwners.clear();
         suppressedPlates.clear();
         lifecycles.clear();
     }
@@ -348,13 +365,27 @@ public class NametagManager implements PlateAttachment.Operations {
      * already where it belongs then, and a removed plate is no longer mapped or is fenced by the lifecycle.
      */
     public void plateDismounted(Entity plate) {
-        UUID plateId = plate.getUniqueId();
-        for (Nickname name : nicknames.values()) {
-            if (!plateId.equals(name.display().getUniqueId())) continue;
-            Player owner = Bukkit.getPlayer(UUID.fromString(name.getOwnerUuid()));
-            if (owner != null) runLater(owner, 1, this::ensurePlacement);
-            return;
-        }
+        Player owner = ownerOf(plate);
+        if (owner != null) runLater(owner, 1, this::ensurePlacement);
+    }
+
+    /**
+     * {@code viewer} starts tracking a plate, which has no text of its own: sends theirs once their client has it.
+     * Too far away for text, they get it from the {@link NameTagRefresher} when they come closer.
+     */
+    public void plateTracked(Entity plate, Player viewer) {
+        Player owner = ownerOf(plate);
+        if (owner == null) return;
+        runLater(owner, 1, current -> {
+            Nickname name = getNickname(current);
+            if (name != null && viewer.isOnline() && inTextRange(name.display().getLocation(), viewer)) refreshNickname(name, viewer);
+        });
+    }
+
+    /** The online owner whose current plate this display is, or null. */
+    private Player ownerOf(Entity plate) {
+        UUID owner = plateOwners.get(plate.getUniqueId());
+        return owner == null ? null : Bukkit.getPlayer(owner);
     }
 
     /** Applies the visibility policy for every online viewer of {@code owner}'s plate. */
@@ -436,8 +467,7 @@ public class NametagManager implements PlateAttachment.Operations {
         Location at = display.getLocation();
 
         for (Player tracking : display.getTrackedBy()) {
-            Location trackerAt = tracking.getLocation();
-            if (!Objects.equals(trackerAt.getWorld(), at.getWorld()) || at.distanceSquared(trackerAt) > TEXT_RANGE_SQUARED) continue;
+            if (!inTextRange(at, tracking)) continue;
             current.add(tracking.getUniqueId());
             if (previous != null && previous.contains(tracking.getUniqueId())) continue;
             refreshNickname(name, tracking);
@@ -450,6 +480,11 @@ public class NametagManager implements PlateAttachment.Operations {
         }
 
         return current;
+    }
+
+    private static boolean inTextRange(Location plate, Player viewer) {
+        Location viewerAt = viewer.getLocation();
+        return Objects.equals(viewerAt.getWorld(), plate.getWorld()) && plate.distanceSquared(viewerAt) <= TEXT_RANGE_SQUARED;
     }
 
     public void refreshNickname(Nickname name, Player requester) {
@@ -691,12 +726,6 @@ public class NametagManager implements PlateAttachment.Operations {
         requireMainThread();
         if (!attachments.isCurrent(attachment)) return;
         releaseOwner(attachment.owner(), ReleaseReason.CLOSED);
-    }
-
-    /** True while an attachment holds the owner's plate on an anchor (not parked). */
-    public boolean hasActiveAnchor(Player owner) {
-        PlateAttachment attachment = attachments.get(owner.getUniqueId());
-        return attachment != null && !attachment.parked();
     }
 
     public boolean isAttached(Player owner) {

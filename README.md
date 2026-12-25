@@ -270,7 +270,7 @@ Titles (proxy file `titles.yml`, not Paper `config.yml`):
 
 - Stored on the proxy and pushed to each Paper backend on player join / title create
 - `key: "Display Text"` — unlock with `sneakycharacters.title.<key>`; characters store the key; backends resolve display text for the second nameplate line in characters-only mode (styled via Paper `titlePrefix`)
-- A stored title is not shown if its key is missing from the catalog or the player no longer has `sneakycharacters.title.<key>`. The stored key is kept, so re-adding the title or re-granting the permission shows it again. With LuckPerms, permission changes refresh the nameplate on the next tick; otherwise the next nameplate rebuild (character load, title catalog sync, respawn/teleport rebuilds) applies it
+- A stored title is not shown if its key is missing from the catalog or the player no longer has `sneakycharacters.title.<key>`. The stored key is kept, so re-adding the title or re-granting the permission shows it again. With LuckPerms, permission changes refresh the nameplate on the next tick; otherwise the next nameplate rebuild (character load, title catalog sync, respawn) applies it
 - If you previously kept `titles.yml` on Paper, copy it into the proxy plugin data folder once
 
 ## Commands (Paper)
@@ -387,6 +387,17 @@ Both events live in `net.sneakycharactermanager.paper.handlers.character` and fi
 - `LoadCharacterEvent` fires **before** a character is put on a body, and is cancellable. `Character.get(player)` and the placeholders still return the previous character while it runs.
 - `CharacterLoadedEvent` fires **after** the body wears the new character, once per change, and is not cancellable. It is a snapshot of the change: the body (`getPlayer()`), `getCharacterKey()`, `getPreviousCharacterKey()` (null when the body wore nothing: a login, after a release or `charenable`), `isFirstLoad()` (no gameplay file yet), `isSwap()` and `getCharacterName()`.
 
+**Items a plugin holds for the player** (a thrown weapon, a hat set aside) go back into the inventory before SCM saves it:
+
+- on a switch, in `LoadCharacterEvent` (`ignoreCancelled = true`). The old character is saved before the event and, unless it was cancelled, again right after it, while its inventory is still on the body. Items meant for the new character go in after `CharacterLoadedEvent` instead: its inventory replaces the whole one;
+- on a quit, in `PlayerQuitEvent` at any priority below `MONITOR`. At `MONITOR` SCM saves the character and takes it off the body, so until then `Character.get(player)` and the placeholders still answer.
+
+There is no such moment before a `Puppets.release`, a `Puppets.swap` or a `chardisable`.
+
+**Unreadable inventory.** If a character's gameplay file has no inventory or one that can't be decoded (and SCM manages inventories), its load is refused before `LoadCharacterEvent`, the file is left untouched and the console gets a `SEVERE` line. A body that wears nothing then gets the character menu and isn't sent that character again until it logs in anew.
+
+**Until a character is on**, a player whose account already has gameplay files can't drop, pick up, move or use items, and drops nothing on death: what they carry is a copy that the load replaces. `chardisable` lifts this.
+
 When `CharacterLoadedEvent` fires:
 
 | Change | Fires |
@@ -454,7 +465,7 @@ NameplateAttachments.get().ifPresent(api -> {
 ```
 
 - **One owner per plate, first plugin wins.** While a plugin holds an active attachment, another plugin's `attach` returns `CONFLICT`. The same plugin calling `attach` again gets the same handle, moved to the new anchor.
-- **Survives rebuilds.** Nickname/title/gender changes, `/charreload`, `respawnNameTags`, same-world teleports, gamemode changes, death and vanish rebuild or remove the display; the attachment stays and every new plate goes back onto the anchor with the same blank/excluded settings. The owner needs no plate to attach.
+- **Survives rebuilds.** Nickname/title/gender changes, `/charreload`, `respawnNameTags`, gamemode changes, death and vanish rebuild or remove the display; the attachment stays and every new plate goes back onto the anchor with the same blank/excluded settings. Same-world teleports leave the plate on its anchor. The owner needs no plate to attach.
 - **Releases are terminal** (`NameplateHandle.releaseReason()`): `CLOSED`, `OWNER_QUIT`, `CONSUMER_DISABLED`, `SCM_DISABLED`, `ANCHOR_INVALID` (anchor removed, unloaded, changed world, or refused the plate as a passenger), `OWNER_CHANGED_WORLD`. Afterwards the handle is inert (mutators return `false`) and can never affect a later attachment; attach again for a new handle. There is no callback: check `isActive()` where you use the handle.
 - **Threading.** Everything except `owner()`, `consumer()`, `isActive()` and `releaseReason()` must run on the server main thread and throws `IllegalStateException` otherwise.
 - **Not exposed:** the display entity, packets and SCM's `Nickname` classes.
@@ -463,7 +474,7 @@ The plate display is not persistent (Paper skips non-persistent passengers when 
 
 **Migration (consumers).** This replaces moving SCM's display entity directly. There is no compatibility path: SCM ignores the unreleased `sneakycharactermanager:keep-nameplate` metadata from PR #13, and SCM places and shows every plate itself (a plate moved by another plugin is put back on its player or anchor within a second). SneakyRacials must adopt this API in its own release, pinned to the SCM version that publishes it.
 
-**Known limitation.** Paper refuses API cross-world teleports (`Player#teleport`) of a player carrying passengers before any event fires; an unattached plate rides the player, so this pre-existing behaviour is unchanged. Portal and respawn world changes are unaffected.
+**Changing world.** An unattached plate rides its player to another world (teleport, command or portal): the same display with a new entity id. Paper itself doesn't take passengers along: the `world-change-riders` patch in SneakyPatches does. An attachment ends (`OWNER_CHANGED_WORLD`) and the plate is rebuilt on the player. Respawning after death builds a new plate.
 
 ### Talking lookup (Paper)
 
@@ -503,7 +514,17 @@ The wallet row is also a button: with a `net.sneakycharactermanager.paper.api.wa
 
 ### URealms cards
 
+Under the coin `/char` has an NPC button (`api.menu.NpcButton`), which opens SneakySleepers' `/sleeper`. It's drawn and works only when that command exists and the player may use it, and never in `/charadmin`.
+
 Under the wallet row `/char` (and `/charadmin`) shows two URealms cards, each in a drawn slot of 3 x 2 slots (`CARD_SLOTS` in `tools/char_menu/make_art.py`). A dragon has two attribute or cornerstone cards, picked by the character's UUID, so each character always has the same two (hover for the words). Every other race shows two card backs. The cards come from SneakySocialGames (optional, `urealmsApi()` by reflection); without it dragons show backs too.
+
+### Race picker, title and pronouns
+
+The two wells under the portrait in `/char` open card screens (`CharacterOptionsMenu`) in the wallet's window: one card of 3 x 2 slots per choice, the current one lit, six to a page. Everything follows from the list, so more races take more pages with the same art. To add a race: `CharacterOptionsMenu.RACES`, and its icon through `PICKER_RACES` in `tools/char_menu/make_art.py`; without an icon the card shows only its name.
+
+The art is the pack font `lom:charmenu/picker`, written by `tools/char_menu/picker_art.py`. It reads the window's header row and lower half from SneakyNPCs' wallet PNGs (`wallet_coins_top_*_0`, `bank_bottom_*`) and the text uses SneakyNPCs' fonts (`lom:npc3/line_<y>`, `lom:npc3/name`), so rerun the script when the wallet's window changes. The pack must have this font before the plugin does.
+
+Pictures: [six races](docs/images/race-picker.png), [many races](docs/images/race-picker-many.png), [title and pronouns](docs/images/title-pronouns.png).
 
 ## Name prefix (Paper API)
 

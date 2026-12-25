@@ -9,6 +9,8 @@ import org.bukkit.event.server.PluginDisableEvent;
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 
+import io.papermc.paper.event.player.PlayerTrackEntityEvent;
+
 import net.sneakycharactermanager.paper.SneakyCharacterManager;
 import net.sneakycharactermanager.paper.api.nameplate.ReleaseReason;
 import net.sneakycharactermanager.paper.handlers.nametags.NametagManager;
@@ -44,6 +46,13 @@ public class NameplateLifecycleListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
         manager().releaseOwner(event.getPlayer().getUniqueId(), ReleaseReason.OWNER_CHANGED_WORLD);
+    }
+
+    /** Someone new sees a plate: walked up, arrived, or the plate's owner did. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlateTracked(PlayerTrackEntityEvent event) {
+        if (!event.getEntity().getScoreboardTags().contains(NicknameEntity.SCOREBOARD_TAG)) return;
+        manager().plateTracked(event.getEntity(), event.getPlayer());
     }
 
     /** Another plugin ejected the plate (e.g. legacy {@code setPassenger} on its owner): remount it next tick. */

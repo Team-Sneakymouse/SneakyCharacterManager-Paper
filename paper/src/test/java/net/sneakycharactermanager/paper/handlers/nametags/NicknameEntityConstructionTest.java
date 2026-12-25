@@ -38,7 +38,7 @@ class NicknameEntityConstructionTest {
     @Test
     void failureAfterSpawnRemovesTheDisplay() {
         spawnRunsConfigureFirst();
-        // The first packet build casts the display to CraftEntity; a mock is not one, so construction fails there.
+        // The first text build casts the owner to CraftPlayer; a mock is not one, so construction fails there.
         assertThrows(ClassCastException.class, () -> new NicknameEntity(owner));
 
         InOrder order = inOrder(display, owner);

@@ -556,7 +556,7 @@ class PuppetApiTest {
 
         backend.submit(supporter, new CharacterRequest.Select(supporterId.toString(), "own"));
 
-        assertEquals(List.of(file(second)), writes.stream().map(PendingWrite::target).toList()); // saved to the owner
+        assertEquals(List.of(file(second), file(second)), writes.stream().map(PendingWrite::target).toList()); // to the owner, before and after LoadCharacterEvent
         assertLeft(supporter, second, Reason.LOADED_OTHER, supportersOwn);
         assertNull(CharacterHolders.holderOf(second));
     }
@@ -775,6 +775,7 @@ class PuppetApiTest {
         Files.createDirectories(file.getParentFile().toPath());
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("location", new Location(null, x, 64, 0));
+        yaml.set("inventory", "SAVED");
         yaml.save(file);
     }
 }
