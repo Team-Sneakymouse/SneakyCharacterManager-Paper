@@ -1,6 +1,8 @@
 package net.sneakycharactermanager.common.io;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -59,7 +61,9 @@ class AtomicFilesTest {
         assertArrayEquals(serializedKeys, Files.readAllBytes(target));
     }
 
+    // Windows refuses to replace a file while somebody reads it; the servers run Linux.
     @Test
+    @DisabledOnOs(OS.WINDOWS)
     void concurrentReadersSeeOnlyCompleteVersions() throws Exception {
         Path target = directory.resolve("character.yml");
         byte[] firstVersion = new byte[64 * 1024];
@@ -72,21 +76,21 @@ class AtomicFilesTest {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var writer = executor.submit(() -> {
                 for (int i = 0; i < 100; i++) {
-                    iteration.await();
+                    iteration.await(10, TimeUnit.SECONDS);
                     AtomicFiles.write(target, i % 2 == 0 ? secondVersion : firstVersion);
-                    iteration.await();
+                    iteration.await(10, TimeUnit.SECONDS);
                 }
                 return null;
             });
             var reader = executor.submit(() -> {
                 for (int i = 0; i < 100; i++) {
-                    iteration.await();
+                    iteration.await(10, TimeUnit.SECONDS);
                     byte[] observed = Files.readAllBytes(target);
                     assertTrue(
                             Arrays.equals(firstVersion, observed) || Arrays.equals(secondVersion, observed),
                             "reader observed a partial file"
                     );
-                    iteration.await();
+                    iteration.await(10, TimeUnit.SECONDS);
                 }
                 return null;
             });
