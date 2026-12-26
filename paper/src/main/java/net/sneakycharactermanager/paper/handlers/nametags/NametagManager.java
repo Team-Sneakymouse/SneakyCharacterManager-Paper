@@ -456,10 +456,12 @@ public class NametagManager implements PlateAttachment.Operations {
     // ------------------------------------------------------------------------------------------------------------
 
     /**
-     * Sends each in-range tracker of the plate display its text, skipping viewers in {@code previous}.
+     * Sends each in-range tracker of the plate display its text, skipping viewers in {@code previous} unless the
+     * owner's red Danger Mode name came or went since the last call (the refresher asks once a second).
      * @return the viewers now in range
      */
     public Set<UUID> refreshNicknames(Player player, Nickname name, Set<UUID> previous) {
+        if (name.setRedName(DangerName.of(player))) previous = null;
         Set<UUID> current = new HashSet<>();
         TextDisplay display = name.display();
         Location at = display.getLocation();
