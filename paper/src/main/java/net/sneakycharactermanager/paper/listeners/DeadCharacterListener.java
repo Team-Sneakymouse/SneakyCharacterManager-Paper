@@ -31,14 +31,25 @@ public class DeadCharacterListener implements Listener {
         Player player = event.getPlayer();
         Character c = Character.get(player);
         if (c == null || c.isJimmy() || !DeadCharacters.isKillable(c.getCharacterUUID())) return;
-        kill(player, c);
+        kill(player, c, player.getKiller(), true);
     }
 
-    /** Marks {@code c} (worn by {@code player}) Dead now, its revive cost from the player's money-vision worth. */
+    /**
+     * Marks {@code c} (worn by {@code player}) Dead now, its revive cost from the player's money-vision worth. For an
+     * admin or another plugin (SneakyMobile and SneakyHoldover, by reflection); a Killable character's death goes
+     * through {@link #onDeath}.
+     */
     public static void kill(Player player, Character c) {
-        DeadCharacters.markDead(new DeadCharacters.Entry(c.getCharacterUUID(), c.getOwnerUUID(),
+        kill(player, c, null, false);
+    }
+
+    private static void kill(Player player, Character c, Player killer, boolean whileKillable) {
+        boolean already = DeadCharacters.isDead(c.getCharacterUUID());
+        DeadCharacters.Entry entry = new DeadCharacters.Entry(c.getCharacterUUID(), c.getOwnerUUID(),
                 strip(c.getNameUnformatted()), c.getSkin(), c.isSlim(), c.getTexture(), c.getSignature(),
-                DeadCharacters.cost(networth(player)), System.currentTimeMillis()));
+                DeadCharacters.cost(networth(player)), System.currentTimeMillis());
+        DeadCharacters.markDead(entry);
+        if (!already) DeadCharacters.reportDeath(player, entry, killer, whileKillable);
         SneakyCharacterManager.getInstance().getLogger().info("Character " + c.getCharacterUUID() + " ("
                 + strip(c.getNameUnformatted()) + ") died while Killable and is now Dead.");
     }
