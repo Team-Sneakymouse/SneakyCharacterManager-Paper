@@ -230,6 +230,10 @@ public final class MenuText {
         return cut.stripTrailing() + "..";
     }
 
+    /**
+     * Text at a new height looks blurry until the height is in craftengine-resources {@code plugins/sneakycharactermanager-paper/text-heights.yml}
+     * ("Text heights" in its {@code plugins/README.md}).
+     */
     private Key line(int y) {
         return Key.key("lom", lines + Math.max(FIRST_LINE, Math.min(LAST_LINE, y)));
     }
