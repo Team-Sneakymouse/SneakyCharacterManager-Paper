@@ -325,6 +325,7 @@ Titles (proxy file `titles.yml`, not Paper `config.yml`):
 - `/titlegrant <player>` (enter display text to create or reuse a title, grant it, and equip it)
   - The key is generated automatically: lowercase, spaces/hyphens become underscores, and other characters outside `a-z`, `0-9`, and `_` are removed. Repeated underscores are collapsed and leading/trailing underscores removed.
   - If that key already exists on the proxy, its original display text is reused without modification.
+  - A plugin that hands out titles adds missing ones itself with `api.title.TitleCatalogue.add(carrier, "Master Buster")`: only the title is created, nobody gets or wears it. `TitleCatalogue.permission(title)` is the node to grant.
 - `/charreload` (reload Paper `config.yml` and refresh online nameplates)
 
 ### Console commands
