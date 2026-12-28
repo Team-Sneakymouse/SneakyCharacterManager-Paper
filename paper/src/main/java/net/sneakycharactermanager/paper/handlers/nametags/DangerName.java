@@ -21,6 +21,7 @@ import net.sneakycharactermanager.paper.handlers.character.Character;
  * that shows some other name is left alone, so red never points out who is behind it.
  *
  * <p>Monica Rupert is never red: that name keeps SneakySDG's pink gradient and powered-up wave (Rob, 2026-12-20).
+ * Neither is a Jimmy: he is always in Danger Mode, but he shouldn't look intimidating (Rob, 2026-12-28).
  */
 final class DangerName {
 
@@ -32,11 +33,11 @@ final class DangerName {
 
     private DangerName() {}
 
-    /** The plain name to draw red on {@code player}'s plate, or null: none worn, not in Danger Mode, or Monica's. */
+    /** The plain name to draw red on {@code player}'s plate, or null: none worn, not in Danger Mode, a Jimmy, or Monica's. */
     static @Nullable String of(Player player) {
         if (MONICA_ACCOUNT.equals(player.getUniqueId()) || !isOn(player)) return null;
         Character character = Character.get(player);
-        if (character == null || character.getName() == null) return null;
+        if (character == null || character.getName() == null || character.isJimmy()) return null;
         if (MONICA_CHARACTER.equalsIgnoreCase(character.getCharacterUUID())) return null;
         String own = plain(TextUtility.INSTANCE.convertToComponent(character.getName())).strip();
         return own.isEmpty() ? null : own;

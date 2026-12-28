@@ -118,6 +118,19 @@ class DangerNameTest {
     }
 
     @Test
+    void aJimmyIsNeverRedButAnotherCharacterCalledJimmyIs() {
+        try (NameplateFixture f = new NameplateFixture()) {
+            Danger.source(player -> true);
+            Player jimmy = f.character("Jimmy");
+            when(f.characterOf(jimmy).getName()).thenReturn("Private Jimmy");
+            assertEquals("Private Jimmy", DangerName.of(jimmy));
+
+            when(f.characterOf(jimmy).isJimmy()).thenReturn(true);
+            assertNull(DangerName.of(jimmy));
+        }
+    }
+
+    @Test
     void aHiddenNameStaysHidden() {
         try (NameplateFixture f = new NameplateFixture()) {
             Danger.source(player -> true);
