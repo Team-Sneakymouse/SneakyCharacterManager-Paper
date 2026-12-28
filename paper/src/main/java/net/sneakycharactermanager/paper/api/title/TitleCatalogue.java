@@ -26,12 +26,7 @@ public final class TitleCatalogue {
         return TitleRegistry.permissionNode(Objects.requireNonNull(title, "title"));
     }
 
-    /** Whether the list has arrived on this server yet: it comes with the first player who joins. */
-    public static boolean loaded() {
-        return !SneakyCharacterManager.getInstance().titleRegistry.all().isEmpty();
-    }
-
-    /** Whether the title with this display text (or key) is in the list. */
+    /** Whether the title with this display text (or key) is in the list, as far as this server knows: it gets the list when a player joins. */
     public static boolean contains(String title) {
         return SneakyCharacterManager.getInstance().titleRegistry.contains(Objects.requireNonNull(title, "title"));
     }

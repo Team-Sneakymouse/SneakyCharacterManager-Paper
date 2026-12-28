@@ -45,7 +45,6 @@ class TitleCatalogueTest {
 
     @Test
     void aMissingTitleIsAskedForInNobodysName() {
-        assertFalse(TitleCatalogue.loaded());
         assertTrue(TitleCatalogue.add(carrier, " Master Buster "));
         proxy.verify(() -> ProxyMessagingUtil.sendByteArray(carrier, "createTitle",
                 TitleCatalogue.NOBODY, TitleCatalogue.NOBODY, "master_buster", "Master Buster"));
@@ -54,7 +53,6 @@ class TitleCatalogueTest {
     @Test
     void aKnownTitleOrAnEmptyOneIsNotAskedFor() {
         plugin.titleRegistry.replaceAll(Map.of("the_ghost", "The Ghost"));
-        assertTrue(TitleCatalogue.loaded());
         assertTrue(TitleCatalogue.contains("The Ghost"));
         assertFalse(TitleCatalogue.add(carrier, "the ghost"));
         assertFalse(TitleCatalogue.add(carrier, " !? "));
