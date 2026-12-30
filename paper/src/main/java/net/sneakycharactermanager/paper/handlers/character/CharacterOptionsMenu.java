@@ -33,6 +33,7 @@ import net.sneakycharactermanager.paper.handlers.titles.TitleSelectionMenu;
  * The /char menu's two sub-menus: the race picker (the race button) and title and pronouns (the button that replaced
  * total level). Both change the character the player is playing, so they open only for that one (see {@link #refusal}).
  * Races change through SneakyRacials ({@code racials race <player> <race>}, which sets the worn character's race);
+ * for a mermaid with {@code choose}, which opens the dye menu of their tail first;
  * titles open SCM's {@link TitleSelectionMenu}, pronouns go through {@link CommandCharGender#apply}.
  * Both are card screens in the wallet's window, drawn in the title; the player's own items show in its lower half.
  */
@@ -40,6 +41,8 @@ public final class CharacterOptionsMenu implements Listener {
 
     /** The races players may pick here, and nothing else. */
     public static final List<String> RACES = List.of("elf", "dwarf", "fae", "kobold", "turtle", "mermaid");
+    /** Dyes their tail before they become one. */
+    private static final String MERMAID = "mermaid";
     private static final int SIZE = 54;
     private static final int BACK_SLOT = 45;
     private static final int PREV_SLOT = 51;
@@ -190,6 +193,12 @@ public final class CharacterOptionsMenu implements Listener {
         if (!Bukkit.getPluginManager().isPluginEnabled("SneakyRacials")) {
             player.sendMessage(text("&cRaces can't be changed right now."));
             player.closeInventory();
+            return;
+        }
+        if (race.equals(MERMAID)) {
+            // SneakyRacials opens the tail's dye menu, and tells them when they've confirmed it
+            player.closeInventory();
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "racials race " + player.getName() + " " + race + " choose");
             return;
         }
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "racials race " + player.getName() + " " + race);
