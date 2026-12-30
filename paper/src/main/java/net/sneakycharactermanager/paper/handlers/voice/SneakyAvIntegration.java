@@ -32,6 +32,6 @@ public final class SneakyAvIntegration implements VoiceListener {
 
     @Override
     public void frame(VoiceFrame frame) {
-        if (!frame.cancelled()) plates.heard(frame.speaker(), frame::opus);
+        if (!frame.cancelled() && frame.opus().length > 0) plates.heard(frame.speaker(), frame::opus);
     }
 }
