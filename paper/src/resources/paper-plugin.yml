@@ -31,6 +31,10 @@ dependencies:
     LuckPerms:
       load: BEFORE
       required: false
+    SneakyAV: # only once it's enabled, where voicechat isn't installed
+      load: OMIT
+      required: false
+      join-classpath: true
     voicechat:
       load: BEFORE
       required: false

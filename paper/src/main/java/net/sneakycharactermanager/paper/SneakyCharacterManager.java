@@ -23,6 +23,7 @@ import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import com.sneakyutils.util.Plugins;
 import net.sneakycharactermanager.paper.admincommands.*;
 import net.sneakycharactermanager.paper.api.directory.CharacterDirectory;
 import net.sneakycharactermanager.paper.api.nameplate.NameplateAttachments;
@@ -46,6 +47,7 @@ import net.sneakycharactermanager.paper.handlers.skins.SkinStateManager;
 import net.sneakycharactermanager.paper.handlers.titles.TitleRegistry;
 import net.sneakycharactermanager.paper.handlers.titles.TitlePermissionRefresh;
 import net.sneakycharactermanager.paper.handlers.titles.TitleSelectionMenu;
+import net.sneakycharactermanager.paper.handlers.voice.SneakyAvIntegration;
 import net.sneakycharactermanager.paper.handlers.voice.TalkingBodies;
 import net.sneakycharactermanager.paper.util.ProxyMessagingUtil;
 import net.sneakycharactermanager.paper.api.character.StorageMode;
@@ -314,7 +316,10 @@ public class SneakyCharacterManager extends JavaPlugin implements Listener {
 	private void initVoiceChatIntegration() {
 		try {
 			if (Bukkit.getPluginManager().getPlugin("voicechat") == null) {
-				getLogger().info("[SVC] Voicechat plugin not present; skipping integration");
+				getLogger().info("[SVC] Voicechat plugin not present; using SneakyAV's voice chat if that is there");
+				Plugins.whenEnabled(this, "SneakyAV", () -> {
+					if (SneakyAvIntegration.start(this)) getLogger().info("Talking nameplates follow SneakyAV's voice chat");
+				});
 				return;
 			}
 			Class<?> svcClass = Class.forName("de.maxhenkel.voicechat.api.BukkitVoicechatService");

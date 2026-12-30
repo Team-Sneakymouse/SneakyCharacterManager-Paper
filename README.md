@@ -24,7 +24,7 @@ This plugin lets players maintain multiple roleplay characters while syncing cha
 - Optional soft dependencies on Paper side:
   - PlaceholderAPI
   - LuckPerms
-  - Simple Voice Chat (`voicechat`)
+  - Simple Voice Chat (`voicechat`), or SneakyAV instead of it (talking nameplates)
 
 ## Network setup
 
