@@ -14,8 +14,6 @@ repositories {
         url = uri("https://maven.maxhenkel.de/repository/public")
     }
     maven("https://maven.sneakyrp.com/sneakymouse")
-    // Until SneakyAV has a repository and publishes there: ./gradlew publishToMavenLocal in its checkout.
-    mavenLocal { content { includeModule("io.github.team-sneakymouse", "sneakyav") } }
 }
 
 dependencies {
@@ -36,8 +34,9 @@ dependencies {
     // SimpleVoiceChatIntegrationTest drives the mic listener with mocked SVC events.
     testImplementation("de.maxhenkel.voicechat:voicechat-api:2.5.27")
     // The same on our own voice chat, where Simple Voice Chat isn't installed (SneakyAvIntegration).
-    compileOnly("io.github.team-sneakymouse:sneakyav:2026.12.29-b8bfa63c6fc3") { isTransitive = false }
-    testImplementation("io.github.team-sneakymouse:sneakyav:2026.12.29-b8bfa63c6fc3") { isTransitive = false }
+    // Not on Maven until SneakyAV is published from its main: pin that version then (SneakyAV docs/launch-branches.md).
+    compileOnly("io.github.team-sneakymouse:sneakyav:2026.12.30-8d5361beaef1") { isTransitive = false }
+    testImplementation("io.github.team-sneakymouse:sneakyav:2026.12.30-8d5361beaef1") { isTransitive = false }
     compileOnly("io.github.team-sneakymouse:sneakyutils:${rootProject.extra["sneakyUtilsVersion"]}")
     compileOnly("io.github.team-sneakymouse:sneakyitems:${rootProject.extra["sneakyItemsVersion"]}")
     // optional at runtime: Devils, whom nothing kills (DeadCharacterListener)
