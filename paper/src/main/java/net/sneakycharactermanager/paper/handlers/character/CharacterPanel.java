@@ -31,6 +31,9 @@ final class CharacterPanel {
     /** MagicSpells' characterRace numbers (SneakyRacials config.yml race.variable-races; 5 dragon, 6 wildborne). */
     private static final List<String> RACE_NUMBERS = List.of("believer", "elf", "dwarf", "kobold", "fae", "dragon", "wildborne",
             "giant", "gnome", "turtle", "centaur", "ogre", "sprite", "mermaid");
+    /** The staff-given Devil race: number 666, far past the others. */
+    private static final String DEVIL = "devil";
+    private static final int DEVIL_NUMBER = 666;
 
     final CharacterKey key;
     String race;
@@ -148,10 +151,12 @@ final class CharacterPanel {
         if (race == null) {
             for (int i = 1; i < RACE_NUMBERS.size() && race == null; i++)
                 if (Variables.number(values, RACE_NUMBERS.get(i)) > 0) race = RACE_NUMBERS.get(i);
+            if (race == null && Variables.number(values, DEVIL) > 0) race = DEVIL;
         }
         if (race == null) {
             long n = Variables.number(values, "characterRace");
             if (values.containsKey("characterRace") && n >= 0 && n < RACE_NUMBERS.size()) race = RACE_NUMBERS.get((int) n);
+            else if (n == DEVIL_NUMBER) race = DEVIL;
         }
         if (race == null) return "-";
         return race.substring(0, 1).toUpperCase(Locale.ROOT) + race.substring(1);

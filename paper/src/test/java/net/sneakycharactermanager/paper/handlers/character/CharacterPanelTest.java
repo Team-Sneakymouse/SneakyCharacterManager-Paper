@@ -33,6 +33,9 @@ class CharacterPanelTest {
 		assertEquals("Sprite", CharacterPanel.raceOf(Map.of("characterRace", 12.0)));
 		assertEquals("Mermaid", CharacterPanel.raceOf(Map.of("characterRace", 13.0)));
 		assertEquals("Believer", CharacterPanel.raceOf(Map.of("characterRace", 0.0)));
+		assertEquals("Devil", CharacterPanel.raceOf(Map.of("characterRace", 666.0)));
+		assertEquals("Devil", CharacterPanel.raceOf(Map.of("race", "devil", "characterRace", 99.0)));
+		assertEquals("-", CharacterPanel.raceOf(Map.of("characterRace", 99.0)));
 	}
 
 	@Test
@@ -141,6 +144,7 @@ class CharacterPanelTest {
 		assertEquals(0, MenuRaces.look("dead"));
 		assertEquals(13, MenuRaces.DEAD);
 		assertEquals(14, MenuRaces.look("Mermaid"));
+		assertEquals(15, MenuRaces.look("Devil"));
 		assertEquals(MenuRaces.LOOKS.indexOf("dragon") + 1, MenuRaces.look("Dragon"));
 	}
 

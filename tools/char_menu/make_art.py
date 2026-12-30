@@ -126,7 +126,7 @@ HOTBAR_Y = 197
 # (party/panel.png, 9-sliced) and hotbar frame. Believers and lurikeen have no HUD look of their own: the default one.
 RACES = ["ageless", "centaur", "dragon", "dwarf", "elf", "fae", "giant", "gnome", "kobold", "ogre", "turtle", "wildborne"]
 # Races added after the dead look: they follow it in the font, so the codes before them (and jars already out) stay right.
-LATER_RACES = ["mermaid"]
+LATER_RACES = ["mermaid", "devil"]
 HUD_TEX = "mythichud/source-pack/assets/mythichud/textures/assets/sneakyhud"
 HUD_ROOT = None  # set by write_pack / mockup: the craftengine-resources root
 
