@@ -20,6 +20,11 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+    # Devils, whom nothing kills (DeadCharacterListener).
+    SneakyRacials:
+      load: OMIT
+      required: false
+      join-classpath: true
     PlaceholderAPI:
       load: BEFORE
       required: false

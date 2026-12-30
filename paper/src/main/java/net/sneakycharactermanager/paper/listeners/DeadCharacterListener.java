@@ -31,6 +31,7 @@ public class DeadCharacterListener implements Listener {
         Player player = event.getPlayer();
         Character c = Character.get(player);
         if (c == null || c.isJimmy() || !DeadCharacters.isKillable(c.getCharacterUUID())) return;
+        if (cannotDie(player)) return;
         kill(player, c, player.getKiller(), true);
     }
 
@@ -80,6 +81,23 @@ public class DeadCharacterListener implements Listener {
             String owner = player.getUniqueId().toString();
             ProxyMessagingUtil.sendByteArray(player, "selectCharacter", owner, JimmyCharacter.id(owner));
         }, delay);
+    }
+
+    /** A Devil (SneakyRacials): this death is about to be called off. */
+    private static boolean cannotDie(Player player) {
+        if (!Bukkit.getPluginManager().isPluginEnabled("SneakyRacials")) return false;
+        try {
+            return Racials.cannotDie(player);
+        } catch (RuntimeException | LinkageError e) {   // an older SneakyRacials
+            return false;
+        }
+    }
+
+    /** Touches SneakyRacials' class; loaded only once it's known to be on. */
+    private static final class Racials {
+        static boolean cannotDie(Player player) {
+            return com.sneakymouse.sneakyracials.SneakyRacialsApi.cannotDie(player);
+        }
     }
 
     private static String networth(Player player) {

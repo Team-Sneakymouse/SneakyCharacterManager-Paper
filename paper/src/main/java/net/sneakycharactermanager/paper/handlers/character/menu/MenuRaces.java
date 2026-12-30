@@ -17,11 +17,11 @@ public final class MenuRaces {
      * Font order: races (SneakyHud texture folders) and the dead look, which keeps its place, so races added later come
      * after it. Believers have no HUD look: the default one.
      */
-    public static final List<String> LOOKS = List.of("ageless", "centaur", "dragon", "dwarf", "elf", "fae", "giant", "gnome", "kobold", "ogre", "turtle", "wildborne", "dead", "mermaid");
+    public static final List<String> LOOKS = List.of("ageless", "centaur", "dragon", "dwarf", "elf", "fae", "giant", "gnome", "kobold", "ogre", "turtle", "wildborne", "dead", "mermaid", "devil");
     /** A dead character's look (DeadCharacters): black and red with blood. */
     public static final int DEAD = LOOKS.indexOf(DEAD_LOOK) + 1;
-    private static final int[] INK = {0x342314, 0xF8F4E8, 0xF8F4E8, 0x1E160E, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0x1E160E, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0xF4E2DE, 0xF8F4E8};
-    private static final int[] LABEL = {0x7A5A38, 0xF8F4E8, 0xE0D1BE, 0x4D3036, 0xD7D5CD, 0xFFDB83, 0xFFF3D5, 0xD4D1C9, 0xD5D9E4, 0x362E26, 0xD7D6C1, 0xCCDABA, 0xCFD2C0, 0xE25448, 0xC3DBE2};
+    private static final int[] INK = {0x342314, 0xF8F4E8, 0xF8F4E8, 0x1E160E, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0x1E160E, 0xF8F4E8, 0xF8F4E8, 0xF8F4E8, 0xF4E2DE, 0xF8F4E8, 0xF8F4E8};
+    private static final int[] LABEL = {0x7A5A38, 0xF8F4E8, 0xE0D1BE, 0x4D3036, 0xD7D5CD, 0xFFDB83, 0xFFF3D5, 0xD4D1C9, 0xD5D9E4, 0x362E26, 0xD7D6C1, 0xCCDABA, 0xCFD2C0, 0xE25448, 0xC3DBE2, 0xC8C2BA};
 
     /** 1 + the race's index, or 0 (the default look) for no race or one without a HUD of its own. */
     public static int look(String race) {

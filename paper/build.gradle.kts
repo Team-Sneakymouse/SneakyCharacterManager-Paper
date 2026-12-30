@@ -35,6 +35,8 @@ dependencies {
     testImplementation("de.maxhenkel.voicechat:voicechat-api:2.5.27")
     compileOnly("io.github.team-sneakymouse:sneakyutils:${rootProject.extra["sneakyUtilsVersion"]}")
     compileOnly("io.github.team-sneakymouse:sneakyitems:${rootProject.extra["sneakyItemsVersion"]}")
+    // optional at runtime: Devils, whom nothing kills (DeadCharacterListener)
+    compileOnly("io.github.team-sneakymouse:sneakyracials:2026.12.30-a703e7e97efd") { isTransitive = false }
     implementation("com.google.code.gson:gson:2.10.1")
     testImplementation("org.postgresql:postgresql:42.7.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
